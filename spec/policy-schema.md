@@ -51,6 +51,40 @@ number       = ["-"] 1*DIGIT ["." 1*DIGIT]
 
 Vectors: [examples/conformance/policy-grammar-vectors.json](../examples/conformance/policy-grammar-vectors.json).
 
+### A missing path and `!=`
+
+`!=` against a missing path is false, the same as `==`. It is not "not equal, so true". A missing path is not a value, so no comparison with it holds. A path whose value is `null` is present, and `null != 'EUR'` is true.
+
+This fails closed for an `ALLOW` or `REQUIRE_HUMAN` rule, because the rule does not match and the call falls to a lower rule or to `defaultAction`. It fails open for a `BLOCK` rule. A `BLOCK` rule that reads as "block anything that is not EUR" does not fire when `args.currency` is absent:
+
+```yaml
+defaultAction: BLOCK
+rules:
+  - ruleId: only_eur
+    action: BLOCK
+    condition: "tool.name == 'pay' && args.currency != 'EUR'"
+  - ruleId: pay_ok
+    action: ALLOW
+    condition: "tool.name == 'pay'"
+```
+
+| `args` | Result |
+| --- | --- |
+| `{ amount: 10, currency: 'USD' }` | `BLOCK` by `only_eur` |
+| `{ amount: 10 }` | `ALLOW` by `pay_ok` |
+
+The second call has no currency at all, which is the case most likely to come from a malformed or injected call. To refuse everything except one allowed value, do not write the refusal as a `BLOCK` on `!=`. Allow the value you want and let `defaultAction: BLOCK` refuse the rest:
+
+```yaml
+defaultAction: BLOCK
+rules:
+  - ruleId: pay_eur_only
+    action: ALLOW
+    condition: "tool.name == 'pay' && args.currency == 'EUR'"
+```
+
+A missing `args.currency` does not match this rule, so the call is refused by `defaultAction`.
+
 ## Evaluation semantics
 
 1. `agentRole` is required for evaluation. Omitted, empty, whitespace-only, null, or otherwise malformed identities return `BLOCK` with `ruleId: agent_not_in_scope` without evaluating rules. A well-formed role that is not in `targetAgents` (and `targetAgents` does not include `*`) also returns that `BLOCK`.
