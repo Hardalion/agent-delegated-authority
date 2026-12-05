@@ -4,6 +4,7 @@ import { PolicySchema, type Policy, type PolicyRule } from './schema.js'
 import {
   buildEvaluationContext,
   evaluateCondition,
+  HiddenArgumentError,
   NonFiniteComparisonError,
   NumericComparisonError,
   type EvaluationContext,
@@ -120,6 +121,15 @@ export function evaluatePolicy(input: EvaluatePolicyInput): PolicyDecision {
           action: 'BLOCK',
           ruleId: 'amount_not_finite',
           reason: 'non-finite amount cannot bypass a numeric comparison',
+          alertSeverity: 'CRITICAL',
+        }
+      }
+      if (error instanceof HiddenArgumentError) {
+        return {
+          matched: false,
+          action: 'BLOCK',
+          ruleId: 'hidden_argument_referenced',
+          reason: 'condition reads an argument hidden from policy evaluation',
           alertSeverity: 'CRITICAL',
         }
       }

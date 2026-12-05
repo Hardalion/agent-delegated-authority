@@ -186,6 +186,12 @@ function isDangerousPath(path: string): boolean {
   return path.split('.').some((part) => DANGEROUS_PROPERTY.has(part))
 }
 
+function readsHiddenArgument(path: string): boolean {
+  const parts = path.split('.')
+  const key = parts[0] === 'args' ? parts[1] : parts[0] === 'tool' && parts[1] === 'args' ? parts[2] : undefined
+  return key !== undefined && FREEFORM_ARG_KEYS.has(key)
+}
+
 function resolvePath(ctx: EvaluationContext, path: string): unknown {
   if (isDangerousPath(path)) return undefined
   const parts = path.split('.')
@@ -238,6 +244,7 @@ function containsValue(current: unknown, arg: unknown, ignoreCase: boolean): boo
 
 class Parser {
   private pos = 0
+  private hiddenRead = false
 
   constructor(
     private readonly tokens: Token[],
@@ -271,7 +278,7 @@ class Parser {
         try {
           this.parseAnd()
         } catch (error) {
-          if (!(error instanceof NumericComparisonError) && !(error instanceof NonFiniteComparisonError)) {
+          if (!isClauseScopedError(error)) {
             throw error
           }
         }
@@ -295,7 +302,7 @@ class Parser {
         try {
           this.parseComparison()
         } catch (error) {
-          if (!(error instanceof NumericComparisonError) && !(error instanceof NonFiniteComparisonError)) {
+          if (!isClauseScopedError(error)) {
             throw error
           }
         }
@@ -307,7 +314,21 @@ class Parser {
     return left
   }
 
+  // A hidden read is raised only after the whole comparison is consumed, so a
+  // short-circuited clause leaves the token stream aligned, as with numeric errors.
   private parseComparison(): boolean {
+    const outer = this.hiddenRead
+    this.hiddenRead = false
+    try {
+      const result = this.parseComparisonBody()
+      if (this.hiddenRead) throw new HiddenArgumentError()
+      return result
+    } finally {
+      this.hiddenRead = outer
+    }
+  }
+
+  private parseComparisonBody(): boolean {
     const left = this.parsePrimary()
     const op = this.peek()
 
@@ -377,6 +398,7 @@ class Parser {
       this.consume()
       let path = token.value
       let current: unknown = resolvePath(this.ctx, path)
+      if (readsHiddenArgument(path)) this.hiddenRead = true
 
       while (this.peek().type === 'dot') {
         this.consume()
@@ -401,6 +423,7 @@ class Parser {
 
         path = `${path}.${memberName}`
         current = resolvePath(this.ctx, path)
+        if (readsHiddenArgument(path)) this.hiddenRead = true
       }
 
       return current
@@ -420,13 +443,10 @@ class Parser {
         this.consume()
         return inner
       } catch (error) {
-        // Short-circuit `&&` ignores NumericComparisonError on the RHS. When the
+        // Short-circuit `&&` ignores clause-scoped errors on the RHS. When the
         // RHS is parenthesized, consume the closing `)` before rethrowing so the
         // token stream stays aligned (#25).
-        if (
-          error instanceof NumericComparisonError ||
-          error instanceof NonFiniteComparisonError
-        ) {
+        if (isClauseScopedError(error)) {
           if (this.peek().type === 'rparen') this.consume()
           throw error
         }
@@ -452,6 +472,27 @@ export class NumericComparisonError extends Error {
     super('ordered comparison requires finite numbers')
     this.name = 'NumericComparisonError'
   }
+}
+
+/**
+ * A condition read an argument that `omitFreeformArgs` hides from the evaluator.
+ * The executor still receives that argument, so treating it as missing would
+ * silently disable a `BLOCK` or `REQUIRE_HUMAN` rule on it. Callers must fail closed.
+ */
+export class HiddenArgumentError extends Error {
+  constructor() {
+    super('condition reads an argument hidden from policy evaluation')
+    this.name = 'HiddenArgumentError'
+  }
+}
+
+/** Failures that only matter when the clause that raised them decides the result. */
+function isClauseScopedError(error: unknown): boolean {
+  return (
+    error instanceof NumericComparisonError ||
+    error instanceof NonFiniteComparisonError ||
+    error instanceof HiddenArgumentError
+  )
 }
 
 function compare(operator: string, left: unknown, right: unknown): boolean {

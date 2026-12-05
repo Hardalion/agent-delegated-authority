@@ -47,7 +47,7 @@ escape       = "\" ("\" / "'" / DQUOTE / "n" / "t")
 number       = ["-"] 1*DIGIT ["." 1*DIGIT]
 ```
 
-`&&` and `||` associate left to right and short-circuit. A false left side of `&&` does not evaluate the right side. A true left side of `||` does not evaluate the right side. `==` and `!=` against a missing path are false. `<`, `<=`, `>`, and `>=` require finite numbers, including a leading minus. A bare path is a condition only when its value is boolean. `.contains()` is case-sensitive. `.icontains()` folds ASCII case. `in` tests membership of the left value in the array. `tool.name`, `tool.target`, and `tool.args` are the tool context. `args` is the tool arguments.
+`&&` and `||` associate left to right and short-circuit. A false left side of `&&` does not evaluate the right side. A true left side of `||` does not evaluate the right side. `==` and `!=` against a missing path are false. `<`, `<=`, `>`, and `>=` require finite numbers, including a leading minus. A bare path is a condition only when its value is boolean. `.contains()` is case-sensitive. `.icontains()` folds ASCII case. `in` tests membership of the left value in the array. Reading an argument hidden from evaluation is `BLOCK` (`hidden_argument_referenced`), see [deterministic-evaluation.md](./deterministic-evaluation.md#structured-context-and-freeform-text). `tool.name`, `tool.target`, and `tool.args` are the tool context. `args` is the tool arguments.
 
 Vectors: [examples/conformance/policy-grammar-vectors.json](../examples/conformance/policy-grammar-vectors.json).
 
