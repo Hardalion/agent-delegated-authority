@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- A condition that reads an argument hidden from evaluation (`prompt`, `system`, `messages`, `instruction`, and the other keys `omitFreeformArgs` drops) is `BLOCK` with rule id `hidden_argument_referenced`. Before, the path resolved as missing while the executor still received the argument, so a `BLOCK` or `REQUIRE_HUMAN` rule on it never fired and the call could fall through to a lower-priority `ALLOW` (#82).
+
 ## 0.2.0 — 2026-11-27
 
 First npm release of `adap-receipt`, `adap-policy`, `adap-core`, `adap-store-postgres`, and `adap-gateway`. These are reference packages. They are not a hosted authority service. npm rejected the unscoped name `adap` as too similar to existing package names, so the reference authority path is published as `adap-core`.

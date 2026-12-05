@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { evaluateToolCall, parsePolicyDocument } from './engine.js'
 import {
+  HiddenArgumentError,
   NumericComparisonError,
   evaluateCondition,
 } from './evaluator.js'
@@ -260,5 +261,52 @@ rules:
     })
     expect(decision.action).toBe('BLOCK')
     expect(decision.ruleId).toBe('default_block')
+  })
+})
+
+describe('hidden argument referenced by a condition (#82)', () => {
+  const policy = parsePolicyDocument(`version: "1.0"
+policyName: hidden-arg
+targetAgents: ["*"]
+defaultAction: BLOCK
+rules:
+  - ruleId: no_prod_deploy
+    action: BLOCK
+    condition: "tool.name == 'ops.deploy' && args.system == 'prod'"
+    alertSeverity: CRITICAL
+  - ruleId: review_prompt
+    action: REQUIRE_HUMAN
+    condition: "tool.name == 'llm.complete' && (tool.args.prompt.icontains('wire'))"
+    alertSeverity: MEDIUM
+  - ruleId: deploy_allow
+    action: ALLOW
+    condition: "tool.name == 'ops.deploy' || tool.name == 'llm.complete' || tool.name == 'crm.lookup'"
+    alertSeverity: LOW
+`)
+  const decide = (toolName: string, toolArgs: Record<string, unknown>) =>
+    evaluateToolCall({ policy, toolName, toolArgs, agentRole: ROLE })
+
+  it('fails closed instead of letting a BLOCK rule on a hidden field fall through to ALLOW', () => {
+    const decision = decide('ops.deploy', { service: 'billing', system: 'prod' })
+    expect(decision.action).toBe('BLOCK')
+    expect(decision.ruleId).toBe('hidden_argument_referenced')
+  })
+
+  it('fails closed for a REQUIRE_HUMAN rule on tool.args inside parentheses', () => {
+    const decision = decide('llm.complete', { prompt: 'send a wire transfer' })
+    expect(decision.action).toBe('BLOCK')
+    expect(decision.ruleId).toBe('hidden_argument_referenced')
+  })
+
+  it('does not block a call for which no rule reading the hidden field applies', () => {
+    const decision = decide('crm.lookup', { customer_id: 'c_1', prompt: 'irrelevant' })
+    expect(decision.action).toBe('ALLOW')
+    expect(decision.ruleId).toBe('deploy_allow')
+  })
+
+  it('raises HiddenArgumentError from evaluateCondition, even when the field is present', () => {
+    expect(() => evaluateCondition("args.prompt == 'x'", { args: { prompt: 'x' } })).toThrow(
+      HiddenArgumentError,
+    )
   })
 })

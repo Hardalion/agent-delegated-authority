@@ -233,6 +233,6 @@ rules:
       },
     })
     expect(decision.action).toBe('BLOCK')
-    expect(decision.ruleId).toBe('default_block')
+    expect(decision.ruleId).toBe('hidden_argument_referenced')
   })
 })
