@@ -51,33 +51,38 @@ export class MemorySpendLedger implements SpendLedger {
         currency: charge.currency,
       }
     })
+    // Stage only new charges and commit after the whole batch passes validation.
     const staged = new Map<string, SpendPool>()
-    for (const [id, row] of this.pools) {
-      staged.set(id, { total: row.total, byIntent: new Map(row.byIntent) })
-    }
     for (const charge of normalized) {
       const key = poolKey(charge)
-      const row = staged.get(key) ?? { total: 0, byIntent: new Map<string, number>() }
-      const previous = row.byIntent.get(charge.intentHash)
+      const current = this.pools.get(key)
+      const pending = staged.get(key)
+      const previous = pending?.byIntent.get(charge.intentHash) ?? current?.byIntent.get(charge.intentHash)
       if (previous != null) {
         if (previous !== charge.amount) {
           throw new AuthorityError('constraint', 'cumulative spend for this intent changed', true)
         }
-        staged.set(key, row)
         continue
       }
-      if (row.total + charge.amount > charge.ceiling) {
+      const total = (pending?.total ?? current?.total ?? 0) + charge.amount
+      if (total > charge.ceiling) {
         throw new AuthorityError('constraint', 'cumulative spend exceeds cumulative_max_amount', true)
       }
-      const next: SpendPool = {
-        total: row.total + charge.amount,
-        byIntent: new Map(row.byIntent),
-      }
-      next.byIntent.set(charge.intentHash, charge.amount)
-      staged.set(key, next)
+      const byIntent = pending?.byIntent ?? new Map<string, number>()
+      byIntent.set(charge.intentHash, charge.amount)
+      staged.set(key, { total, byIntent })
     }
-    this.pools.clear()
-    for (const [id, row] of staged) this.pools.set(id, row)
+    for (const [key, pending] of staged) {
+      const current = this.pools.get(key)
+      if (current == null) {
+        this.pools.set(key, pending)
+        continue
+      }
+      for (const [intentHash, amount] of pending.byIntent) {
+        current.byIntent.set(intentHash, amount)
+      }
+      this.pools.set(key, { total: pending.total, byIntent: current.byIntent })
+    }
   }
 
   spent(delegationId: string): number {
