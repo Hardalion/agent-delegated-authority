@@ -70,8 +70,9 @@ jobs:
             else
               cat "$log"
             # npm view stays empty until a person approves the staged version.
-            # Staging that version again is a 409, worded as previously published or previously staged.
-            if grep -Eq 'previously (staged|published) version' "$log"; then
+            # Staging it again is a 409 from the registry, or a transparency-log
+            # duplicate once that version already has a provenance entry.
+            if grep -Eq 'previously (staged|published) version|equivalent entry already exists' "$log"; then
               echo "skip ${name}@${version} (version already in the registry)"
               else
                 exit 1
