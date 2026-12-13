@@ -1,4 +1,5 @@
 import {
+  ExecutionNotDispatchedError,
   ExecutionOutcomeUnknownError,
   runAuthorityPath,
   type ExecutionContext,
@@ -97,7 +98,7 @@ export async function executeAuthorized(input: GatewayExecuteInput): Promise<Gat
             : 'execution log update failed after the downstream call',
       })
       if (phase === 'before') {
-        throw new Error('execution state persistence failed before the downstream call')
+        throw new ExecutionNotDispatchedError('execution state persistence failed before the downstream call')
       }
     }
   }
@@ -113,12 +114,12 @@ export async function executeAuthorized(input: GatewayExecuteInput): Promise<Gat
         action = canonicalizeAction(ctx.action)
         target = canonicalizeTarget(ctx.target)
       } catch {
-        throw new Error('canonicalization mismatch')
+        throw new ExecutionNotDispatchedError('canonicalization mismatch', { failureMode: 'RULE_VIOLATION' })
       }
       // The authorized action is executed as signed. Folding case or trimming
       // would run a different action than the one the authority path allowed.
       if (ctx.action !== action || ctx.target !== target) {
-        throw new Error('canonicalization mismatch')
+        throw new ExecutionNotDispatchedError('canonicalization mismatch', { failureMode: 'RULE_VIOLATION' })
       }
       // Reject confused-deputy: parameters frozen from authorized snapshot only
       const parameters = freezeAuthorizedParameters(ctx.parameters)
@@ -141,7 +142,7 @@ export async function executeAuthorized(input: GatewayExecuteInput): Promise<Gat
       let handle: string
       try {
         handle = await input.broker.resolveHandle(action, target)
-      } catch (error) {
+      } catch {
         events?.emit({
           type: 'credential.broker_failure',
           timestamp: new Date().toISOString(),
@@ -150,7 +151,8 @@ export async function executeAuthorized(input: GatewayExecuteInput): Promise<Gat
           intentHash: ctx.intentHash,
           reason: 'credential broker rejected the route',
         })
-        throw error
+        // No downstream request was sent. The broker's own error text stays out of the receipt.
+        throw new ExecutionNotDispatchedError('credential broker rejected the route')
       }
       downstream = await input.broker.execute(handle, {
         action,

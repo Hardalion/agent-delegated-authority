@@ -40,6 +40,25 @@ export class ExecutionOutcomeUnknownError extends Error {
   }
 }
 
+/**
+ * Thrown by an executor that refuses before it sends the downstream request.
+ * The path records `BLOCK`, rule `execution`, `execution.outcome: not_dispatched`,
+ * and `executed: false`, and consumes the nonce. Throw it only when no downstream
+ * request was sent. Any other throw from `execute` is an unknown downstream outcome.
+ */
+export class ExecutionNotDispatchedError extends Error {
+  readonly failureMode: 'RULE_VIOLATION' | 'SYSTEM_ERROR'
+
+  constructor(
+    message = 'executor refused before the downstream call',
+    options: { readonly failureMode?: 'RULE_VIOLATION' | 'SYSTEM_ERROR' } = {}
+  ) {
+    super(message)
+    this.name = 'ExecutionNotDispatchedError'
+    this.failureMode = options.failureMode ?? 'SYSTEM_ERROR'
+  }
+}
+
 export interface ExecutionContext {
   readonly action: string
   readonly target: string
@@ -906,11 +925,25 @@ async function executeBound(
   try {
     result = await input.execute(ctx)
   } catch (error) {
-    // The executor was invoked. Authority already allowed dispatch, and a
-    // downstream side effect cannot be ruled out. This matches
-    // ExecutionOutcomeUnknownError: ALLOW, outcome unknown, executed false,
-    // SYSTEM_ERROR. `not_dispatched` is only for a halt before `execute`.
     await input.ledger.consume(input.intent.actor, input.intent.nonce, bound.intentHash)
+    if (error instanceof ExecutionNotDispatchedError) {
+      // The executor refused before its downstream request. Nothing was sent.
+      return seal(input, {
+        ...bound,
+        decision: 'BLOCK',
+        ruleId: 'execution',
+        reason: error.message,
+        alertSeverity: 'CRITICAL',
+        matched: false,
+        executed: false,
+        failureMode: error.failureMode,
+        executionOutcome: 'not_dispatched',
+      })
+    }
+    // Any other throw: the executor was invoked, authority already allowed
+    // dispatch, and a downstream side effect cannot be ruled out. This matches
+    // ExecutionOutcomeUnknownError: ALLOW, outcome unknown, executed false,
+    // SYSTEM_ERROR.
     return seal(input, {
       decision: 'ALLOW',
       ruleId: bound.decision.ruleId,
