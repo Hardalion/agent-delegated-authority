@@ -36,7 +36,7 @@ A broad credential is not that authority. Signatures and keys still exist. They 
 
 ## Quickstart
 
-Node 22 or newer. Package `0.2.0`.
+Node 22 or newer. Package `0.2.1`.
 
 ```bash
 pnpm add adap-core adap-policy adap-receipt
