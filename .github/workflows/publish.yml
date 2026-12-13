@@ -2,10 +2,9 @@ name: Publish packages
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
 
-# Provenance needs the workflow's OIDC token. The job does not write to the repository.
+# Provenance uses the workflow OIDC token. No static npm token is read.
 permissions:
   contents: read
   id-token: write
@@ -13,6 +12,9 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -22,9 +24,15 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
           cache: pnpm
+
+      - name: Require the trusted-publishing npm client
+        run: |
+          npm install -g npm@11.5.1
+          node -e "const [maj,min,pat]=require('child_process').execSync('npm -v',{encoding:'utf8'}).trim().split('.').map(Number); if (maj<11||(maj===11&&(min<5||(min===5&&pat<1)))) { console.error('npm is below 11.5.1'); process.exit(1) }"
+          npm -v
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -34,8 +42,12 @@ jobs:
 
       - name: Publish in dependency order
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
         run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ] || [ -n "${NPM_TOKEN:-}" ]; then
+            echo "A static npm token is set. Trusted publishing does not use one."
+            exit 1
+          fi
           publish_if_missing() {
             name="$1"
             version="$(node -p "require('./packages/$2/package.json').version")"
