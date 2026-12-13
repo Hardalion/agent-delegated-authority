@@ -63,7 +63,20 @@ jobs:
               echo "missing tarball ${tarball}"
               exit 1
             fi
-            npm stage publish "$tarball" --access public --provenance
+            log="$(mktemp)"
+            if npm stage publish "$tarball" --access public --provenance >"$log" 2>&1; then
+              cat "$log"
+              echo "staged ${name}@${version}"
+            else
+              cat "$log"
+              # npm view stays empty until a person approves the staged version.
+              # A later push of the same version is a 409. That version is already waiting.
+              if grep -q 'previously staged version' "$log"; then
+                echo "skip ${name}@${version} (already staged, waiting for approval)"
+              else
+                exit 1
+              fi
+            fi
           }
           stage_if_missing adap-receipt audit-verify
           stage_if_missing adap-policy policy-engine
