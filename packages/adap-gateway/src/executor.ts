@@ -1,4 +1,5 @@
 import {
+  ExecutionNotDispatchedError,
   ExecutionOutcomeUnknownError,
   runAuthorityPath,
   type ExecutionContext,
@@ -55,9 +56,9 @@ export interface GatewayExecuteResult extends ProtocolResult {
 /**
  * Trusted execution boundary:
  * 1. Run the ADAP authority path.
- * 2. On ALLOW, resolve a credential handle inside the broker.
- * 3. Refuse the call unless the authorized action and target are already canonical.
- * 4. POST only through the broker — agents never see rail credentials.
+ * 2. On ALLOW, refuse unless the authorized action and target are already canonical.
+ * 3. Resolve a credential handle. A rejection does not write `started`.
+ * 4. Record `started`, then POST only through the broker. Agents never see rail credentials.
  */
 export async function executeAuthorized(input: GatewayExecuteInput): Promise<GatewayExecuteResult> {
   const corr = correlationId()
@@ -97,7 +98,7 @@ export async function executeAuthorized(input: GatewayExecuteInput): Promise<Gat
             : 'execution log update failed after the downstream call',
       })
       if (phase === 'before') {
-        throw new Error('execution state persistence failed before the downstream call')
+        throw new ExecutionNotDispatchedError('execution state persistence failed before the downstream call')
       }
     }
   }
@@ -113,22 +114,32 @@ export async function executeAuthorized(input: GatewayExecuteInput): Promise<Gat
         action = canonicalizeAction(ctx.action)
         target = canonicalizeTarget(ctx.target)
       } catch {
-        throw new Error('canonicalization mismatch')
+        throw new ExecutionNotDispatchedError('canonicalization mismatch', { failureMode: 'RULE_VIOLATION' })
       }
       // The authorized action is executed as signed. Folding case or trimming
       // would run a different action than the one the authority path allowed.
       if (ctx.action !== action || ctx.target !== target) {
-        throw new Error('canonicalization mismatch')
+        throw new ExecutionNotDispatchedError('canonicalization mismatch', { failureMode: 'RULE_VIOLATION' })
       }
       // Reject confused-deputy: parameters frozen from authorized snapshot only
       const parameters = freezeAuthorizedParameters(ctx.parameters)
-      events?.emit({
-        type: 'execution.started',
-        timestamp: new Date().toISOString(),
-        correlationId: corr,
-        tenantId: input.tenantId,
-        intentHash: ctx.intentHash,
-      })
+      // Resolve the route before recording `started`. A rejection is not an
+      // in-flight write, and reconciliation leaves a `started` row open.
+      let handle: string
+      try {
+        handle = await input.broker.resolveHandle(action, target)
+      } catch {
+        events?.emit({
+          type: 'credential.broker_failure',
+          timestamp: new Date().toISOString(),
+          correlationId: corr,
+          tenantId: input.tenantId,
+          intentHash: ctx.intentHash,
+          reason: 'credential broker rejected the route',
+        })
+        // No downstream request was sent. The broker's own error text stays out of the receipt.
+        throw new ExecutionNotDispatchedError('credential broker rejected the route')
+      }
       await persistExecutionState(
         'started',
         {
@@ -138,20 +149,13 @@ export async function executeAuthorized(input: GatewayExecuteInput): Promise<Gat
         'before',
       )
       executionState = 'started'
-      let handle: string
-      try {
-        handle = await input.broker.resolveHandle(action, target)
-      } catch (error) {
-        events?.emit({
-          type: 'credential.broker_failure',
-          timestamp: new Date().toISOString(),
-          correlationId: corr,
-          tenantId: input.tenantId,
-          intentHash: ctx.intentHash,
-          reason: 'credential broker rejected the route',
-        })
-        throw error
-      }
+      events?.emit({
+        type: 'execution.started',
+        timestamp: new Date().toISOString(),
+        correlationId: corr,
+        tenantId: input.tenantId,
+        intentHash: ctx.intentHash,
+      })
       downstream = await input.broker.execute(handle, {
         action,
         target,

@@ -225,7 +225,7 @@ A receipt is verified on its own. `valid` is true only when the issuer public ke
 
 Receipt v1 and the receipt checkpoint stay outside the signed-object 0.2 envelope of [signed-objects.md](./signed-objects.md). This is a deliberate v0.1 compatibility constraint: the published proofs in `examples/proof/` were signed over the canonical unsigned body, and this profile does not move those bytes. Their signature is Ed25519 over that body, not `ADAP/0.2/receipt` or `ADAP/0.2/checkpoint`. Putting receipts and checkpoints inside the 0.2 envelope is a future breaking revision. It is not this change. Published proofs MUST remain verifiable offline with the current preimage.
 
-What this profile does record, on the signed receipt, is `execution.outcome`. `unknown` is the outcome when the executor was invoked and the runtime cannot claim a completed result, and it never sets `executed: true`. `not_dispatched` is only for a halt before the executor is called. `extensions.enforcement_mode` and `extensions.credential_boundary` are also on the signed body.
+What this profile does record, on the signed receipt, is `execution.outcome`. `unknown` is the outcome when the executor was invoked and the runtime cannot claim a completed result, and it never sets `executed: true`. `not_dispatched` is for a halt before the executor is called, and for an executor that reports with `ExecutionNotDispatchedError` that it refused before sending the downstream request. That refusal is `BLOCK`. `extensions.enforcement_mode` and `extensions.credential_boundary` are also on the signed body.
 
 `extensions.checks_applied` records the production checks that were actually enforced:
 

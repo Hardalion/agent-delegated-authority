@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A reference-gateway refusal before the downstream call is `BLOCK`, rule `execution`, `execution.outcome: not_dispatched`, `executed: false`, with the nonce consumed. It was signed as `ALLOW` with `outcome: unknown`. The three sites are a non-canonical action or target, a failed execution-state write before the call, and a broker route rejection. Action strings stay exact: a camelCase tool name such as `crm.getCustomer` is still refused, now with that receipt. An executor reports such a refusal by throwing `ExecutionNotDispatchedError` from `adap-core`. Any other throw from the executor stays `ALLOW` with `outcome: unknown`. The gateway resolves the route before it records `started`, so a broker rejection does not leave an in-flight execution row (#65).
+
 ## 0.2.1 — 2026-12-13
 
 ### Fixed

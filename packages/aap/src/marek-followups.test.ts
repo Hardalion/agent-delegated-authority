@@ -6,6 +6,7 @@ import { importPublicKey, sha256 } from './crypto.js'
 import { MemoryAuthorityDirectory } from './directory.js'
 import { NonceLedger } from './nonce.js'
 import {
+  ExecutionNotDispatchedError,
   ExecutionOutcomeUnknownError,
   authenticatedReceipt,
   runAuthorityPath,
@@ -211,6 +212,55 @@ describe('Marek follow-ups', () => {
       })
       expect(offline.valid).toBe(true)
       expect(offline.status).toBe('verified')
+    }
+  })
+
+  it('records BLOCK and not_dispatched when the executor refuses before its downstream call', async () => {
+    const env = base()
+    const ledger = new NonceLedger()
+    const cases = [
+      { nonce: 'nonce-refused-default', error: new ExecutionNotDispatchedError(), failureMode: 'SYSTEM_ERROR' },
+      {
+        nonce: 'nonce-refused-rule',
+        error: new ExecutionNotDispatchedError('action form refused', { failureMode: 'RULE_VIOLATION' }),
+        failureMode: 'RULE_VIOLATION',
+      },
+    ] as const
+    for (const item of cases) {
+      const result = await runAuthorityPath({
+        ...pathInput(env, item.nonce, { ledger }),
+        execute: () => {
+          throw item.error
+        },
+      })
+      expect(result.decision).toBe('BLOCK')
+      expect(result.ruleId).toBe('execution')
+      expect(result.reason).toBe(item.error.message)
+      expect(result.executed).toBe(false)
+      const receipt = authenticatedReceipt(result)
+      expect(receipt.decision.action).toBe('BLOCK')
+      expect(receipt.decision.failureMode).toBe(item.failureMode)
+      expect(receipt.execution?.outcome).toBe('not_dispatched')
+      expect(receipt.execution?.executed).toBe(false)
+      expect(verifyProtocolReceipt(receipt, importPublicKey(env.signer.publicKey)).valid).toBe(true)
+      const offline = verifyAuthorizationReceipt(receipt, {
+        publicKeySpki: env.signer.publicKey,
+      })
+      expect(offline.valid).toBe(true)
+      expect(offline.status).toBe('verified')
+
+      // The nonce is consumed, so the same signed intent cannot be presented again.
+      let calls = 0
+      const again = await runAuthorityPath({
+        ...pathInput(env, item.nonce, { ledger }),
+        execute: () => {
+          calls += 1
+          return { ok: true }
+        },
+      })
+      expect(again.decision).toBe('BLOCK')
+      expect(again.ruleId).toBe('replay')
+      expect(calls).toBe(0)
     }
   })
 
