@@ -381,7 +381,6 @@ A refused action gets a receipt too. `executed` is false. Specification: [spec/a
 | **ADAP** (`spec/`) | Open delegated-authority protocol (Apache 2.0) | Hardalion Nexus, a hosted control plane, or a vendor SDK |
 | **Reference packages** (`adap-core`, `adap-policy`, `adap-receipt`, `adap-gateway`) | One conforming implementation of the protocol | Required to use ADAP; not native SAP/Stripe/AWS connectors |
 | **Policy-only helpers** (`McpToolGate`, `integrations/`) | Evaluate tool args against a policy document | Full ADAP (no signed intent, delegation, capability, or receipt) |
-| **Hackathon `/api/gate`** (event branch `hackathon/participants`) | Local demo console for summit participants | Normative ADAP or production enforcement |
 | **Hardalion Nexus** | Separate commercial product that can *implement* ADAP semantics | Part of this protocol repository |
 
 If Nexus says no, the action does not happen — that is a product claim about a correctly deployed customer network, not a universal proof about every network. This repository stays protocol-first.
