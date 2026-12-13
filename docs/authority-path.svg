@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="248" viewBox="0 0 920 248" role="img" aria-labelledby="title desc">
+  <title id="title">ADAP authority path</title>
+  <desc id="desc">A principal delegates to an agent. The agent signs an intent. The boundary returns allow, require a person, or block. A receipt records the decision.</desc>
+  <rect width="920" height="248" rx="16" fill="#f7f5f1" stroke="#e4dfd6"/>
+  <g fill="none" stroke="#cfc8bc" stroke-width="1.5">
+    <path d="M168 78h36"/>
+    <path d="M332 78h36"/>
+    <path d="M496 78h28"/>
+    <path d="M524 78v28"/>
+    <path d="M524 106h56"/>
+    <path d="M524 106v46"/>
+    <path d="M524 152h56"/>
+    <path d="M524 152v46"/>
+    <path d="M524 198h56"/>
+  </g>
+  <g font-family="ui-sans-serif, Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="28" y="36" fill="#6f6a62" font-size="12" letter-spacing="1.6">ADAP</text>
+    <g>
+      <rect x="28" y="54" width="140" height="48" rx="10" fill="#ffffff" stroke="#ddd6cb"/>
+      <text x="98" y="83" fill="#1c1a17" font-size="15" text-anchor="middle">Principal</text>
+    </g>
+    <g>
+      <rect x="204" y="54" width="128" height="48" rx="10" fill="#ffffff" stroke="#ddd6cb"/>
+      <text x="268" y="76" fill="#1c1a17" font-size="15" text-anchor="middle">Delegation</text>
+      <text x="268" y="92" fill="#6f6a62" font-size="11" text-anchor="middle">narrows</text>
+    </g>
+    <g>
+      <rect x="368" y="54" width="128" height="48" rx="10" fill="#ffffff" stroke="#ddd6cb"/>
+      <text x="432" y="83" fill="#1c1a17" font-size="15" text-anchor="middle">Signed intent</text>
+    </g>
+    <g>
+      <rect x="580" y="82" width="168" height="48" rx="10" fill="#e7f6ee" stroke="#3d9a6a"/>
+      <text x="664" y="111" fill="#1d6b40" font-size="14" text-anchor="middle">ALLOW</text>
+    </g>
+    <g>
+      <rect x="580" y="128" width="168" height="48" rx="10" fill="#fbf4e4" stroke="#c4a15a"/>
+      <text x="664" y="157" fill="#7a5b16" font-size="14" text-anchor="middle">REQUIRE_HUMAN</text>
+    </g>
+    <g>
+      <rect x="580" y="174" width="168" height="48" rx="10" fill="#fbeeee" stroke="#c45c5c"/>
+      <text x="664" y="203" fill="#8f3030" font-size="14" text-anchor="middle">BLOCK</text>
+    </g>
+    <text x="764" y="111" fill="#6f6a62" font-size="12">once</text>
+    <text x="764" y="157" fill="#6f6a62" font-size="12">person, then once</text>
+    <text x="764" y="203" fill="#6f6a62" font-size="12">no execution</text>
+    <text x="28" y="228" fill="#6f6a62" font-size="13">Receipt. Signed. Checked offline.</text>
+  </g>
+</svg>
