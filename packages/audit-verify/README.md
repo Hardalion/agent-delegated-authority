@@ -6,12 +6,14 @@ Apache 2.0. Reference implementation maintained by Hardalion. The package name i
 
 ## CLI
 
-The package is not currently published to npm. From a clone of this repository, after `pnpm build`:
+The package publishes a `bin` named `adap-receipt` (`./dist/cli.js`). From npm:
 
 ```bash
-node packages/audit-verify/dist/cli.js ./receipt.json --public-key ./issuer-public-key.txt
-node packages/audit-verify/dist/cli.js ./receipt.json --verbose
+npx adap-receipt ./receipt.json --public-key ./issuer-public-key.txt
+npx adap-receipt ./receipt.json --verbose
 ```
+
+A global install exposes the same command as `adap-receipt`.
 
 With `--public-key`, exit code `0` means structure, content hash, and the Ed25519 signature match. The key file is the issuer SPKI public key, base64url, one line.
 
