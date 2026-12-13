@@ -472,7 +472,9 @@ describe('execution state persistence', () => {
         throw new Error('disk full')
       },
     })
-    expect(gate.calls()).toEqual({ resolves: 0, executes: 0 })
+    expect(gate.calls()).toEqual({ resolves: 1, executes: 0 })
+    expect(result.executionState).toBe('not_started')
+    expect(events.events.some((event) => event.type === 'execution.started')).toBe(false)
     expect(result.decision).toBe('BLOCK')
     expect(result.ruleId).toBe('execution')
     expect(result.executed).toBe(false)

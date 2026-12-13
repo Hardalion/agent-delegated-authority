@@ -198,8 +198,10 @@ describe('gateway refusal before the downstream call (#65)', () => {
     expect(result.ruleId).toBe('execution')
     expect(result.reason).toBe('credential broker rejected the route')
     expect(result.executed).toBe(false)
+    expect(result.executionState).toBe('not_started')
     expect(counted.calls()).toEqual({ resolves: 1, executes: 0 })
     expect(events.events.some((event) => event.type === 'credential.broker_failure')).toBe(true)
+    expect(events.events.some((event) => event.type === 'execution.started')).toBe(false)
 
     const receipt = signedReceipt(result)
     expect(receipt.decision.failureMode).toBe('SYSTEM_ERROR')
@@ -221,8 +223,9 @@ describe('gateway refusal before the downstream call (#65)', () => {
     expect(result.decision).toBe('BLOCK')
     expect(result.ruleId).toBe('execution')
     expect(result.reason).toBe('execution state persistence failed before the downstream call')
+    expect(result.executionState).toBe('not_started')
     expect(result.executionStatePersistence).toBe('failed')
-    expect(counted.calls()).toEqual({ resolves: 0, executes: 0 })
+    expect(counted.calls()).toEqual({ resolves: 1, executes: 0 })
 
     const receipt = signedReceipt(result)
     expect(receipt.decision.failureMode).toBe('SYSTEM_ERROR')

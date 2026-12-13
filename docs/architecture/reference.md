@@ -24,7 +24,7 @@ On the reference path:
 
 - `BLOCK` and an unresolved `REQUIRE_HUMAN` do not call the executor.
 - `executed: true` means the executor callback returned. It is not an independent observation of the external system.
-- If the callback throws `ExecutionNotDispatchedError`, it refused before sending the downstream request. The path records `decision: BLOCK`, rule `execution`, `execution.outcome: not_dispatched`, and `executed: false`, and consumes the nonce.
+- If the callback throws `ExecutionNotDispatchedError`, it refused before sending the downstream request. The path records `decision: BLOCK`, rule `execution`, `execution.outcome: not_dispatched`, and `executed: false`, and consumes the nonce. The reference gateway records `started` only after the broker accepts the route.
 - If the callback throws anything else, or the downstream outcome is unknown, the reference path records `decision: ALLOW`, `failureMode: SYSTEM_ERROR`, `execution.outcome: unknown`, and `executed: false`, and consumes the nonce. That receipt does not prove the callback did nothing before it threw. See [THREAT_MODEL.md](../../THREAT_MODEL.md).
 - The reference gateway's `executionState: unknown` is a gateway field. The authority receipt is `decision: ALLOW`, `execution.outcome: unknown`, and `executed: false`. The nonce is consumed. Reconciliation is a later read. See [outcome unknown](../operations/outcome-unknown.md).
 

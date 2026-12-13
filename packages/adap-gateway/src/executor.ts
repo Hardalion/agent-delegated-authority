@@ -56,9 +56,9 @@ export interface GatewayExecuteResult extends ProtocolResult {
 /**
  * Trusted execution boundary:
  * 1. Run the ADAP authority path.
- * 2. On ALLOW, resolve a credential handle inside the broker.
- * 3. Refuse the call unless the authorized action and target are already canonical.
- * 4. POST only through the broker — agents never see rail credentials.
+ * 2. On ALLOW, refuse unless the authorized action and target are already canonical.
+ * 3. Resolve a credential handle. A rejection does not write `started`.
+ * 4. Record `started`, then POST only through the broker. Agents never see rail credentials.
  */
 export async function executeAuthorized(input: GatewayExecuteInput): Promise<GatewayExecuteResult> {
   const corr = correlationId()
@@ -123,22 +123,8 @@ export async function executeAuthorized(input: GatewayExecuteInput): Promise<Gat
       }
       // Reject confused-deputy: parameters frozen from authorized snapshot only
       const parameters = freezeAuthorizedParameters(ctx.parameters)
-      events?.emit({
-        type: 'execution.started',
-        timestamp: new Date().toISOString(),
-        correlationId: corr,
-        tenantId: input.tenantId,
-        intentHash: ctx.intentHash,
-      })
-      await persistExecutionState(
-        'started',
-        {
-          intentHash: ctx.intentHash,
-          correlationId: corr,
-        },
-        'before',
-      )
-      executionState = 'started'
+      // Resolve the route before recording `started`. A rejection is not an
+      // in-flight write, and reconciliation leaves a `started` row open.
       let handle: string
       try {
         handle = await input.broker.resolveHandle(action, target)
@@ -154,6 +140,22 @@ export async function executeAuthorized(input: GatewayExecuteInput): Promise<Gat
         // No downstream request was sent. The broker's own error text stays out of the receipt.
         throw new ExecutionNotDispatchedError('credential broker rejected the route')
       }
+      await persistExecutionState(
+        'started',
+        {
+          intentHash: ctx.intentHash,
+          correlationId: corr,
+        },
+        'before',
+      )
+      executionState = 'started'
+      events?.emit({
+        type: 'execution.started',
+        timestamp: new Date().toISOString(),
+        correlationId: corr,
+        tenantId: input.tenantId,
+        intentHash: ctx.intentHash,
+      })
       downstream = await input.broker.execute(handle, {
         action,
         target,
