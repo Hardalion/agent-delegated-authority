@@ -30,8 +30,8 @@ jobs:
 
       - name: Require the trusted-publishing npm client
         run: |
-          npm install -g npm@11.5.1
-          node -e "const [maj,min,pat]=require('child_process').execSync('npm -v',{encoding:'utf8'}).trim().split('.').map(Number); if (maj<11||(maj===11&&(min<5||(min===5&&pat<1)))) { console.error('npm is below 11.5.1'); process.exit(1) }"
+          npm install -g npm@11.21.3
+          node -e "const [maj,min]=require('child_process').execSync('npm -v',{encoding:'utf8'}).trim().split('.').map(Number); if (maj<11||(maj===11&&min<15)) { console.error('npm stage needs 11.15.0 or newer'); process.exit(1) }"
           npm -v
 
       - name: Install
@@ -44,6 +44,10 @@ jobs:
         env:
           NPM_CONFIG_PROVENANCE: "true"
         run: |
+          if [ -n "${NPM_CONFIG_USERCONFIG:-}" ] && [ -f "$NPM_CONFIG_USERCONFIG" ]; then
+            grep -v '_authToken=' "$NPM_CONFIG_USERCONFIG" > "${NPM_CONFIG_USERCONFIG}.clean"
+            mv "${NPM_CONFIG_USERCONFIG}.clean" "$NPM_CONFIG_USERCONFIG"
+          fi
           unset NODE_AUTH_TOKEN NPM_TOKEN
           stage_if_missing() {
             name="$1"
