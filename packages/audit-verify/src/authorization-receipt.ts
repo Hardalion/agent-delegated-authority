@@ -712,6 +712,7 @@ export function verifyReceiptCheckpoint(
  * name the previous receipt's `integrity.contentHash`.
  *
  * Detects omission, insertion, and reordering inside the presented segment.
+ * A genesis segment (`prevReceiptHash` null) must start at sequence 0.
  * A dropped tail is detected when `checkpoint` names a later head than the
  * supplied suffix. Signatures are checked only when `publicKeySpki` is supplied.
  */
@@ -754,6 +755,9 @@ export function verifyReceiptChain(
     if (typeof receipt.sequence !== 'number') {
       errors.push(`receipt[${index}]: sequence missing`)
     } else {
+      if (expectedSequence === undefined && expectedPrev === null && receipt.sequence !== 0) {
+        errors.push(`receipt[${index}]: sequence must start at 0`)
+      }
       if (expectedSequence !== undefined && receipt.sequence !== expectedSequence) {
         errors.push(`receipt[${index}]: sequence ${receipt.sequence}, expected ${expectedSequence}`)
       }

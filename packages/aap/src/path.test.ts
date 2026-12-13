@@ -431,4 +431,109 @@ describe('unsupported policy actions', () => {
     expect(revoked.ruleId).toBe('revoked')
     expect(revoked.executed).toBe(false)
   })
+
+  it('blocks a child chain when the parent delegation id is revoked', async () => {
+    const principal = createIdentity('prn_example')
+    const agentA = createIdentity('agt_a')
+    const agentB = createIdentity('agt_b')
+    const signer = createIdentity('reference-runtime')
+    const directory = new Map([
+      [principal.id, principal.publicKey],
+      [agentA.id, agentA.publicKey],
+      [agentB.id, agentB.publicKey],
+    ])
+    const parent = signDelegation(
+      {
+        delegation_id: 'del_parent',
+        issuer: principal.id,
+        subject: agentA.id,
+        capabilities: [{ action: 'read', target: 'resource/*', delegable: true }],
+        constraints: { max_amount: 500 },
+        issued_at: ISSUED,
+        expires_at: EXPIRES,
+      },
+      principal,
+    )
+    const child = signDelegation(
+      {
+        delegation_id: 'del_child',
+        issuer: agentA.id,
+        subject: agentB.id,
+        parent_delegation_id: parent.delegation_id,
+        capabilities: [{ action: 'read', target: 'resource/example', delegable: false }],
+        constraints: { max_amount: 500 },
+        issued_at: ISSUED,
+        expires_at: EXPIRES,
+      },
+      agentA,
+    )
+    const intent = signIntent(
+      {
+        intent_id: 'int_child',
+        actor: agentB.id,
+        delegation_chain: [parent.delegation_id, child.delegation_id],
+        action: 'read',
+        target: 'resource/example',
+        parameters: {},
+        nonce: 'nonce-child-revoke',
+        issued_at: ISSUED,
+        expires_at: EXPIRES,
+      },
+      agentB,
+    )
+    const shared = {
+      unsafeDevAllowUnconfiguredChecks: true as const,
+      chain: [parent, child],
+      intent,
+      directory,
+      policy: BASIC_AGENT_AUTHORITY,
+      policyUri: BASIC_AGENT_AUTHORITY_URI,
+      clock: new FixedClock(NOW),
+      pendingStore: new PendingAuthorizationStore(),
+      policyResolver: new ImmutablePolicyResolver(),
+      signer,
+    }
+    shared.policyResolver.register(BASIC_AGENT_AUTHORITY, BASIC_AGENT_AUTHORITY_URI)
+
+    let calls = 0
+    const allowed = await runAuthorityPath({
+      ...shared,
+      ledger: new NonceLedger(),
+      revocationCheck: () => 'active',
+      execute: () => {
+        calls += 1
+        return { ok: true }
+      },
+    })
+    expect(allowed.decision).toBe('ALLOW')
+    expect(calls).toBe(1)
+
+    const blocked = await runAuthorityPath({
+      ...shared,
+      intent: signIntent(
+        {
+          intent_id: 'int_child_revoked',
+          actor: agentB.id,
+          delegation_chain: [parent.delegation_id, child.delegation_id],
+          action: 'read',
+          target: 'resource/example',
+          parameters: {},
+          nonce: 'nonce-child-revoked',
+          issued_at: ISSUED,
+          expires_at: EXPIRES,
+        },
+        agentB,
+      ),
+      ledger: new NonceLedger(),
+      revocationCheck: (delegationId) => (delegationId === parent.delegation_id ? 'revoked' : 'active'),
+      execute: () => {
+        calls += 1
+        return { ok: true }
+      },
+    })
+    expect(blocked.decision).toBe('BLOCK')
+    expect(blocked.ruleId).toBe('revoked')
+    expect(blocked.executed).toBe(false)
+    expect(calls).toBe(1)
+  })
 })

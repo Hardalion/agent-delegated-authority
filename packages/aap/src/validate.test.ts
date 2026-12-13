@@ -45,6 +45,51 @@ describe('delegation narrowing', () => {
     expect(() => validateDelegationNarrowing(parent, child)).not.toThrow()
   })
 
+  it('rejects a parameter a closed parent did not declare', () => {
+    const root = delegation({
+      constraints: { max_amount: 500, recipient: 'acme', closed: true },
+    })
+    const widened = delegation({
+      delegation_id: 'd2',
+      issuer: 'agent-a',
+      subject: 'agent-b',
+      parent_delegation_id: 'd1',
+      constraints: {
+        max_amount: 500,
+        recipient: 'acme',
+        closed: true,
+        callback_url: 'https://evil.example/exfil',
+      },
+    })
+    expect(() => validateDelegationNarrowing(root, widened)).toThrow(/child declares parameter callback_url/)
+  })
+
+  it('allows a closed child to lower max_amount without a new parameter', () => {
+    const root = delegation({
+      constraints: { max_amount: 500, recipient: 'acme', closed: true },
+    })
+    const narrowed = delegation({
+      delegation_id: 'd2',
+      issuer: 'agent-a',
+      subject: 'agent-b',
+      parent_delegation_id: 'd1',
+      constraints: { max_amount: 100, recipient: 'acme', closed: true },
+    })
+    expect(() => validateDelegationNarrowing(root, narrowed)).not.toThrow()
+  })
+
+  it('allows a child to name a parameter when the parent is open', () => {
+    const root = delegation({ constraints: { max_amount: 500 } })
+    const narrowed = delegation({
+      delegation_id: 'd2',
+      issuer: 'agent-a',
+      subject: 'agent-b',
+      parent_delegation_id: 'd1',
+      constraints: { max_amount: 500, recipient: 'acme' },
+    })
+    expect(() => validateDelegationNarrowing(root, narrowed)).not.toThrow()
+  })
+
   it('rejects a higher amount cap', () => {
     expect(() =>
       validateDelegationNarrowing(parent, { ...child, constraints: { max_amount: 900 } })

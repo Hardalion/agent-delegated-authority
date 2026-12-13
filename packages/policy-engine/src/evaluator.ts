@@ -271,9 +271,7 @@ class Parser {
         try {
           this.parseAnd()
         } catch (error) {
-          if (!(error instanceof NumericComparisonError) && !(error instanceof NonFiniteComparisonError)) {
-            throw error
-          }
+          if (!isSkippableConditionError(error)) throw error
         }
       } else {
         left = this.parseAnd()
@@ -295,9 +293,7 @@ class Parser {
         try {
           this.parseComparison()
         } catch (error) {
-          if (!(error instanceof NumericComparisonError) && !(error instanceof NonFiniteComparisonError)) {
-            throw error
-          }
+          if (!isSkippableConditionError(error)) throw error
         }
       } else {
         left = this.parseComparison()
@@ -317,11 +313,11 @@ class Parser {
       // An unresolved path (undefined) is not a member of any list, and an
       // unresolved list element (undefined) is not a member to test against (#63).
       if (left === undefined) return false
-      const present = values.filter((v) => v !== undefined)
-      if (Array.isArray(left)) {
-        return present.some((v) => left.includes(v))
+      // Membership is scalar-only. An array or object is not a member.
+      if (!isScalarOperand(left) || values.some((value) => value !== undefined && !isScalarOperand(value))) {
+        throw new NonScalarOperandError()
       }
-      return present.includes(left)
+      return values.includes(left)
     }
 
     if (op.type === 'op' && ['==', '!=', '>', '<', '>=', '<='].includes(op.value)) {
@@ -454,9 +450,32 @@ export class NumericComparisonError extends Error {
   }
 }
 
+/** `==`, `!=`, or `in` saw an array or object. Callers must fail closed. */
+export class NonScalarOperandError extends Error {
+  constructor() {
+    super('equality and membership require scalar operands')
+    this.name = 'NonScalarOperandError'
+  }
+}
+
+function isSkippableConditionError(error: unknown): boolean {
+  return (
+    error instanceof NumericComparisonError ||
+    error instanceof NonFiniteComparisonError ||
+    error instanceof NonScalarOperandError
+  )
+}
+
+function isScalarOperand(value: unknown): boolean {
+  if (value === null) return true
+  const kind = typeof value
+  return kind === 'string' || kind === 'number' || kind === 'boolean'
+}
+
 function compare(operator: string, left: unknown, right: unknown): boolean {
   if (operator === '==' || operator === '!=') {
     if (left === undefined || right === undefined) return false
+    if (!isScalarOperand(left) || !isScalarOperand(right)) throw new NonScalarOperandError()
     return operator === '==' ? left === right : left !== right
   }
 

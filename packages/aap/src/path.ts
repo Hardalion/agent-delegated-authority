@@ -120,12 +120,13 @@ export interface RunAuthorityPathInput {
       readonly issuerId: string
       readonly subjectId: string
       readonly capabilities: readonly { readonly action: string; readonly target: string }[]
-    }) => boolean
+    }) => boolean | Promise<boolean>
     /** Opt-in for issuer === subject roots. Default false (spec: reject self-issued). */
     readonly allowSelfIssuedRoot?: boolean
   }
   /**
-   * Optional per-delegation revocation check. `revoked` and `unavailable` fail closed.
+   * Optional per-delegation revocation check. Only `active` continues.
+   * `revoked`, `unavailable`, and any other value fail closed.
    */
   readonly revocationCheck?: (
     delegationId: string,
@@ -135,7 +136,7 @@ export interface RunAuthorityPathInput {
    * approvers fail closed.
    */
   readonly approvalPolicy?: {
-    readonly isHuman?: (identityId: string) => boolean
+    readonly isHuman?: (identityId: string) => boolean | Promise<boolean>
     readonly allowSelfApproval?: boolean
   }
   /**
@@ -351,7 +352,9 @@ export async function runAuthorityPath(input: RunAuthorityPathInput): Promise<Pr
         throw new AuthorityError('audience', 'AUDIENCE_MISMATCH', true)
       }
       if (input.approval && input.approval.aud !== audience) {
-        throw new AuthorityError('audience', 'AUDIENCE_MISMATCH', true)
+        // The approval signature has not been checked yet. Code `approval`
+        // keeps the pending nonce, so a forged aud cannot cancel the request.
+        throw new AuthorityError('approval', 'approval audience does not match verifier audience', true)
       }
     }
     if (!devBypass && !input.rootAuthority) {
@@ -374,7 +377,7 @@ export async function runAuthorityPath(input: RunAuthorityPathInput): Promise<Pr
         )
       }
       if (input.rootAuthority) {
-        const allowed = input.rootAuthority.mayIssueRoot({
+        const allowed = await input.rootAuthority.mayIssueRoot({
           issuerId: root.issuer,
           subjectId: root.subject,
           capabilities: root.capabilities.map((capability) => ({
@@ -382,7 +385,7 @@ export async function runAuthorityPath(input: RunAuthorityPathInput): Promise<Pr
             target: capability.target ?? '',
           })),
         })
-        if (!allowed) {
+        if (allowed !== true) {
           throw new AuthorityError(
             'root_not_authorized',
             'root issuer is not authorized for this grant',
@@ -397,7 +400,7 @@ export async function runAuthorityPath(input: RunAuthorityPathInput): Promise<Pr
         if (status === 'revoked') {
           throw new AuthorityError('revoked', `delegation ${delegation.delegation_id} is revoked`, true)
         }
-        if (status === 'unavailable') {
+        if (status !== 'active') {
           throw new AuthorityError('revoked', 'revocation status unavailable', true)
         }
       }
@@ -490,8 +493,11 @@ export async function runAuthorityPath(input: RunAuthorityPathInput): Promise<Pr
         throw new AuthorityError('approval', 'pinned policy rule does not match pending context', true)
       }
 
-      if (input.approvalPolicy?.isHuman && !input.approvalPolicy.isHuman(input.approval.approver_id)) {
-        throw new AuthorityError('approval', 'approver is not a human identity', true)
+      if (input.approvalPolicy?.isHuman) {
+        const human = await input.approvalPolicy.isHuman(input.approval.approver_id)
+        if (human !== true) {
+          throw new AuthorityError('approval', 'approver is not a human identity', true)
+        }
       }
       if (input.approvalPolicy?.allowSelfApproval !== true) {
         const approverId = input.approval.approver_id

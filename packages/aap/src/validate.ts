@@ -214,6 +214,34 @@ function assertConstraintsNarrow(
       throw new AuthorityError('narrowing', `child alters constraint ${key}`, true)
     }
   }
+  if (parent.closed === true) {
+    const parentFields = declaredParameterFields(parent)
+    for (const field of declaredParameterFields(child)) {
+      if (!parentFields.has(field)) {
+        throw new AuthorityError('narrowing', `child declares parameter ${field}`, true)
+      }
+    }
+  }
+}
+
+/** Parameter names a `closed: true` grant admits. `currency` is always admitted. */
+function declaredParameterFields(constraints: Constraints): Set<string> {
+  const allowed = new Set<string>(['currency'])
+  for (const key of Object.keys(constraints)) {
+    if (key === 'closed' || key === 'currency' || key === 'tool_definition_hash') continue
+    if (key.startsWith('cumulative_')) {
+      const field = key === 'cumulative_max_amount' ? 'amount' : key.slice('cumulative_'.length)
+      if (/^[A-Za-z][A-Za-z0-9_]*$/.test(field)) allowed.add(field)
+      continue
+    }
+    if (key === 'max_amount') {
+      allowed.add('amount')
+      continue
+    }
+    const field = key.startsWith('max_') ? key.slice(4) : key
+    if (field) allowed.add(field)
+  }
+  return allowed
 }
 
 export function constraintProfileForDelegation(delegation: SignedDelegation): ConstraintProfile {
@@ -314,23 +342,7 @@ function assertParametersWithin(
     }
   }
   if (constraints.closed === true) {
-    const allowed = new Set<string>(['currency'])
-    for (const key of Object.keys(constraints)) {
-      if (key === 'closed' || key === 'currency' || key === 'tool_definition_hash') continue
-      if (key.startsWith('cumulative_')) {
-        // A cumulative ceiling bounds parameters.<field>. That parameter is required
-        // (unless read/search omits amount), so closed-world must admit it.
-        const field = key === 'cumulative_max_amount' ? 'amount' : key.slice('cumulative_'.length)
-        if (/^[A-Za-z][A-Za-z0-9_]*$/.test(field)) allowed.add(field)
-        continue
-      }
-      if (key === 'max_amount') {
-        allowed.add('amount')
-        continue
-      }
-      const field = key.startsWith('max_') ? key.slice(4) : key
-      if (field) allowed.add(field)
-    }
+    const allowed = declaredParameterFields(constraints)
     for (const key of Object.keys(parameters)) {
       if (!allowed.has(key)) {
         throw new AuthorityError('constraint', `undeclared parameter ${key}`, true)
