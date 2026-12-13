@@ -22,7 +22,7 @@ jobs:
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -44,10 +44,7 @@ jobs:
         env:
           NPM_CONFIG_PROVENANCE: "true"
         run: |
-          if [ -n "${NODE_AUTH_TOKEN:-}" ] || [ -n "${NPM_TOKEN:-}" ]; then
-            echo "A static npm token is set. Trusted publishing does not use one."
-            exit 1
-          fi
+          unset NODE_AUTH_TOKEN NPM_TOKEN
           stage_if_missing() {
             name="$1"
             version="$(node -p "require('./packages/$2/package.json').version")"
