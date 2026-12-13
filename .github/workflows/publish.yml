@@ -69,10 +69,10 @@ jobs:
               echo "staged ${name}@${version}"
             else
               cat "$log"
-              # npm view stays empty until a person approves the staged version.
-              # A later push of the same version is a 409. That version is already waiting.
-              if grep -q 'previously staged version' "$log"; then
-                echo "skip ${name}@${version} (already staged, waiting for approval)"
+            # npm view stays empty until a person approves the staged version.
+            # Staging that version again is a 409, worded as previously published or previously staged.
+            if grep -Eq 'previously (staged|published) version' "$log"; then
+              echo "skip ${name}@${version} (version already in the registry)"
               else
                 exit 1
               fi
