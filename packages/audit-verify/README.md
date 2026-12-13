@@ -6,16 +6,16 @@ Apache 2.0. Reference implementation maintained by Hardalion. The package name i
 
 ## CLI
 
-The package is not currently published to npm. From a clone of this repository, after `pnpm build`:
+The verifier is published as [`adap-receipt`](https://www.npmjs.com/package/adap-receipt). To run the CLI from a clone of this repository, build it with `pnpm build` and run:
 
 ```bash
-node packages/audit-verify/dist/cli.js ./receipt.json --public-key ./issuer-public-key.txt
-node packages/audit-verify/dist/cli.js ./receipt.json --verbose
+node packages/audit-verify/dist/cli.js examples/receipt.json --public-key examples/issuer-public-key.txt
+node packages/audit-verify/dist/cli.js examples/receipt.json --verbose
 ```
 
-With `--public-key`, exit code `0` means structure, content hash, and the Ed25519 signature match. The key file is the issuer SPKI public key, base64url, one line.
+With `--public-key`, exit code `0` means the receipt verified. The key file is the issuer SPKI public key, base64url, one line.
 
-Without `--public-key`, exit code `0` means structure and content hash match. The signature was not checked.
+When structure and content hash match without `--public-key`, the result is `integrity_only` and the CLI exits with code `1`. Verbose output reports `signature_checked: false` and `MISSING_PUBLIC_KEY`.
 
 ## Programmatic
 
@@ -23,6 +23,6 @@ Without `--public-key`, exit code `0` means structure and content hash match. Th
 import { verifyAuthorizationReceipt, verifyReceiptSignature } from 'adap-receipt'
 ```
 
-`verifyAuthorizationReceipt` checks structure and the content hash. `verifyReceiptSignature` checks the Ed25519 signature and needs the issuer public key.
+`verifyAuthorizationReceipt` checks structure and content hash, and verifies the signature when supplied the issuer public key. Check its `status` for the verification result. `verifyReceiptSignature` checks the Ed25519 signature and needs the issuer public key.
 
 Specification: [github.com/hardalion/agent-delegated-authority](https://github.com/hardalion/agent-delegated-authority)
