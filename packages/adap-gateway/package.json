@@ -6,9 +6,9 @@
   "sideEffects": false,
   "description": "Reference ADAP execution gateway with credential isolation boundary",
   "license": "Apache-2.0",
-  "homepage": "https://github.com/hardalion/agent-delegated-authority",
+  "homepage": "https://github.com/Hardalion/agent-delegated-authority",
   "bugs": {
-    "url": "https://github.com/hardalion/agent-delegated-authority/issues"
+    "url": "https://github.com/Hardalion/agent-delegated-authority/issues"
   },
   "engines": {
     "node": ">=22"
@@ -46,7 +46,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/hardalion/agent-delegated-authority.git",
+    "url": "https://github.com/Hardalion/agent-delegated-authority.git",
     "directory": "packages/adap-gateway"
   },
   "publishConfig": {
