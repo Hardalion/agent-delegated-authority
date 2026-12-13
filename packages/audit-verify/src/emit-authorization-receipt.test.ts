@@ -104,6 +104,31 @@ describe('verifyReceiptChain', () => {
     expect(result.errors.join(' ')).toMatch(/issuer differs/)
   })
 
+  it('rejects a genesis receipt whose sequence is not 0', () => {
+    const { privateKey, publicKeySpki } = testSigner()
+    const receipt = emitAuthorizationReceiptFromDecision({
+      agentId: 'agt_example',
+      toolName: 'read',
+      toolArgs: { sequence: 5 },
+      decision: { action: 'ALLOW', ruleId: 'read_allow', reason: 'read', alertSeverity: 'LOW', matched: true },
+      policyUri: 'basic-agent-authority@1.0.0',
+      policyName: 'basic-agent-authority',
+      policyVersion: '1.0.0',
+      policyContentHash: 'c'.repeat(64),
+      intentHash: '5'.padStart(64, '0'),
+      receiptId: 'rcpt_5',
+      issuer: 'reference-runtime',
+      issuerKeyId: 'ed25519:test-key-1',
+      signer: privateKey,
+      sequence: 5,
+      prevReceiptHash: null,
+      includeArgsUnredacted: true,
+    })
+    const result = verifyReceiptChain([receipt], { publicKeySpki })
+    expect(result.valid).toBe(false)
+    expect(result.errors.join(' ')).toMatch(/sequence must start at 0/)
+  })
+
   it('rejects a chain with duplicate receiptId', () => {
     const { receipts } = chainOf(2)
     const forged = { ...receipts[1]!, receiptId: receipts[0]!.receiptId }

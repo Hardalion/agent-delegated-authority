@@ -1,4 +1,5 @@
 import http from 'node:http'
+import https from 'node:https'
 import { readFileSync } from 'node:fs'
 
 const port = Number(process.env.PORT ?? 8080)
@@ -28,7 +29,7 @@ function isLocal(req) {
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1'
 }
 
-const server = http.createServer(async (req, res) => {
+const handler = async (req, res) => {
   try {
     if (req.method === 'POST' && req.url === '/control/drop-next') {
       if (!isLocal(req)) {
@@ -91,6 +92,12 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(503, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ error: 'unavailable' }))
   }
-})
+}
+
+const certPath = process.env.TLS_CERT_PATH
+const keyPath = process.env.TLS_KEY_PATH
+const server = certPath && keyPath
+  ? https.createServer({ cert: readFileSync(certPath), key: readFileSync(keyPath) }, handler)
+  : http.createServer(handler)
 
 server.listen(port, '0.0.0.0')

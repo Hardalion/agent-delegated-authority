@@ -148,11 +148,37 @@ export function normalizeConstraints(raw: unknown, path = 'constraints'): Constr
   return out as Constraints
 }
 
+/**
+ * Fold under which a case-insensitive JSON decoder can treat two keys as one.
+ * NFKC maps compatibility letters such as U+017F onto the base letter, then
+ * case is folded. Sibling keys that share a fold are rejected.
+ */
+function parameterFoldKey(key: string): string {
+  return key.normalize('NFKC').toLowerCase()
+}
+
+function assertNoFoldCollision(keys: readonly string[], path: string): void {
+  const byFold = new Map<string, string>()
+  for (const key of keys) {
+    const fold = parameterFoldKey(key)
+    const prior = byFold.get(fold)
+    if (prior !== undefined && prior !== key) {
+      throw new AuthorityError(
+        'schema',
+        `${path} has parameter keys that collide under case-folding: ${prior} and ${key}`,
+        true,
+      )
+    }
+    byFold.set(fold, key)
+  }
+}
+
 export function normalizeParameters(
   raw: unknown,
   path = 'parameters'
 ): Readonly<Record<string, unknown>> {
   const record = toDataRecord(raw, path)
+  assertNoFoldCollision(Object.keys(record), path)
   const out: Record<string, unknown> = Object.create(null)
   for (const key of Object.keys(record)) {
     assertSafeKey(key, path)

@@ -237,6 +237,34 @@ describe('issue #25 lexer and parenthesized && short-circuit', () => {
   })
 })
 
+describe('scalar membership', () => {
+  it('does not treat an array on the left of in as a match', () => {
+    const decision = evaluateToolCall({
+      policy: parsePolicyDocument(`version: "1.0"
+policyName: recipients
+targetAgents: ["*"]
+defaultAction: BLOCK
+rules:
+  - ruleId: allow_ops
+    action: ALLOW
+    condition: "args.recipients in ['ops@corp.com']"
+    alertSeverity: LOW
+`),
+      toolName: 'send',
+      toolArgs: { recipients: ['ops@corp.com', 'x@evil.com'] },
+      agentRole: ROLE,
+    })
+    expect(decision.action).toBe('BLOCK')
+    expect(decision.ruleId).toBe('non_scalar_operand')
+  })
+
+  it('still matches one scalar member', () => {
+    expect(evaluateCondition("args.recipient in ['ops@corp.com']", {
+      args: { recipient: 'ops@corp.com' },
+    })).toBe(true)
+  })
+})
+
 describe('freeform argument boundary', () => {
   it('does not let a renamed prompt field authorize a closed policy', () => {
     const decision = evaluateToolCall({

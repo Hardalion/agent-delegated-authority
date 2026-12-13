@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A forged approval whose `aud` does not match the verifier no longer retires the pending nonce. The approval signature is still unchecked at that point, so the failure uses rule `approval`.
+- `mayIssueRoot` and `isHuman` are awaited, and only an exact `true` authorizes. Any revocation status other than `active` is `BLOCK`.
+- `in`, `==`, and `!=` require scalar operands. An array or object operand is `BLOCK` (`non_scalar_operand`).
+- A child of a grant with `closed: true` cannot declare a parameter the parent does not declare. The default stays open unless the grant sets `closed: true`.
+- Sibling parameter keys that collide under NFKC case-fold are rejected before execution.
+- A genesis receipt chain (`prevReceiptHash` null) must start at sequence 0.
+- `/v1/reconcile/` decodes the intent hash inside the request handler and returns 400 for a malformed percent-encoding.
+- The staging downstream write URL is HTTPS, and the gateway refuses to boot when `ADAP_DOWNSTREAM_ALLOWLIST` is not HTTPS.
+
+### Docs
+
+- `closed: true` admits the field bounded by a `cumulative_<field>` ceiling.
+- The `read` and `search` amount exemption is those two action strings. An MCP action name does not match.
+- On an array, `.contains()` and `.icontains()` are element equality, not a substring of each element. On a string they stay substring tests, not a host boundary.
+
 ## 0.2.0 — 2026-11-27
 
 First npm release of `adap-receipt`, `adap-policy`, `adap-core`, `adap-store-postgres`, and `adap-gateway`. These are reference packages. They are not a hosted authority service. npm rejected the unscoped name `adap` as too similar to existing package names, so the reference authority path is published as `adap-core`.

@@ -61,8 +61,12 @@ services:
       VAULT_ADDR: http://vault:8200
       VAULT_TOKEN_FILE: /bootstrap/read-token
       PORT: "8080"
+      TLS_CERT_PATH: /secrets/tls/cert.pem
+      TLS_KEY_PATH: /secrets/tls/key.pem
     volumes:
       - bootstrap:/bootstrap:ro
+      - ./.secrets/tls/cert.pem:/secrets/tls/cert.pem:ro
+      - ./.secrets/tls/key.pem:/secrets/tls/key.pem:ro
     depends_on:
       bootstrap:
         condition: service_completed_successfully
@@ -93,8 +97,9 @@ services:
       ADAP_AUDIENCE: https://gateway.adap.local
       ADAP_GATEWAY_CLIENT_TOKEN: ${ADAP_GATEWAY_CLIENT_TOKEN}
       VAULT_ADDR: http://vault:8200
-      ADAP_DOWNSTREAM_ALLOWLIST: http://downstream:8080/
+      ADAP_DOWNSTREAM_ALLOWLIST: https://downstream:8080/
       ADAP_ALERT_WEBHOOK: http://alert-sink:9099/alerts
+      NODE_EXTRA_CA_CERTS: /secrets/tls/cert.pem
       TLS_CERT_PATH: /secrets/tls/cert.pem
       TLS_KEY_PATH: /secrets/tls/key.pem
     volumes: &gateway-volumes

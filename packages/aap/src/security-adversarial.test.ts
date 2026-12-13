@@ -24,7 +24,7 @@ import {
   type SignedIntent,
 } from './protocol.js'
 import { assertIntentWithinDelegation, validateDelegationNarrowing } from './validate.js'
-import { assertValidNonce, validateSignedIntent } from './runtime-validate.js'
+import { assertValidNonce, normalizeParameters, validateSignedIntent } from './runtime-validate.js'
 
 const NOW = new Date('2026-10-06T18:00:00.000Z')
 const ISSUED = NOW.toISOString()
@@ -615,6 +615,23 @@ describe('ADAP-011 receipt semantic consistency', () => {
     const result = verifyAuthorizationReceipt(forged)
     expect(result.structureOk).toBe(false)
     expect(result.errors.some((e) => /inconsistent|executed/i.test(e))).toBe(true)
+  })
+})
+
+describe('parameter key case-fold', () => {
+  it('rejects sibling keys that collide under case or compatibility fold', () => {
+    expect(() =>
+      normalizeParameters({ amount: 100, AMOUNT: 99999900, currency: 'EUR' }),
+    ).toThrow(/collide under case-folding: amount and AMOUNT/)
+    expect(() => normalizeParameters({ seats: 2, '\u017Feats': 5000 })).toThrow(
+      /collide under case-folding/,
+    )
+  })
+
+  it('accepts one key and a nested object that reuses that name', () => {
+    expect(
+      normalizeParameters({ amount: 100, meta: { note: 'ok' } }),
+    ).toEqual({ amount: 100, meta: { note: 'ok' } })
   })
 })
 

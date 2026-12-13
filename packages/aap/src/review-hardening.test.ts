@@ -11,8 +11,10 @@ import { ImmutablePolicyResolver } from './policy-resolver.js'
 import { BASIC_AGENT_AUTHORITY, BASIC_AGENT_AUTHORITY_URI } from './example-policy.js'
 import {
   createIdentity,
+  signApproval,
   signDelegation,
   signIntent,
+  unsignedDelegation,
 } from './protocol.js'
 import { adapBindingForMcpCall, hashMcpToolDefinition } from './mcp-tool.js'
 import { MAX_DELEGATION_CHAIN_DEPTH, presentAuthority, verifyAuthority } from './validate.js'
@@ -382,5 +384,245 @@ describe('mcp conformance vectors', () => {
       }
     }
     expect(sha256({ marker: 'vectors-loaded' })).toHaveLength(64)
+  })
+})
+
+describe('review fail-closed follow-ups', () => {
+  function applyEnv() {
+    const env = base()
+    const root = signDelegation(
+      {
+        delegation_id: 'del_apply',
+        issuer: env.principal.id,
+        subject: env.agent.id,
+        capabilities: [{ action: 'apply', target: 'resource/*', delegable: true }],
+        constraints: { max_amount: 800 },
+        issued_at: ISSUED,
+        expires_at: EXPIRES,
+        aud: AUDIENCE,
+      },
+      env.principal,
+    )
+    return { ...env, root }
+  }
+
+  function configured(env: ReturnType<typeof applyEnv>, nonce: string) {
+    return {
+      chain: [env.root],
+      intent: signIntent(
+        {
+          intent_id: `int_${nonce}`,
+          actor: env.agent.id,
+          delegation_chain: [env.root.delegation_id],
+          action: 'apply',
+          target: 'resource/example',
+          parameters: { amount: 420 },
+          nonce,
+          issued_at: ISSUED,
+          expires_at: EXPIRES,
+          aud: AUDIENCE,
+        },
+        env.agent,
+      ),
+      directory: env.directory,
+      policy: BASIC_AGENT_AUTHORITY,
+      policyUri: BASIC_AGENT_AUTHORITY_URI,
+      clock: new FixedClock(NOW),
+      policyResolver: env.policyResolver,
+      signer: env.signer,
+      audience: AUDIENCE,
+      rootAuthority: { mayIssueRoot: () => true },
+      revocationCheck: () => 'active' as const,
+    }
+  }
+
+  it('keeps a pending nonce when a forged approval carries the wrong audience', async () => {
+    const env = applyEnv()
+    const ledger = new NonceLedger()
+    const pendingStore = new PendingAuthorizationStore()
+    const shared = { ...configured(env, 'nonce-forged-aud'), ledger, pendingStore }
+    const pending = await runAuthorityPath(shared)
+    expect(pending.decision).toBe('REQUIRE_HUMAN')
+
+    const forged = await runAuthorityPath({
+      ...shared,
+      approval: {
+        intent_hash: pending.intentHash,
+        approver_id: env.principal.id,
+        approved_at: ISSUED,
+        decision: 'APPROVE',
+        agent_id: env.agent.id,
+        delegation_chain_hash: 'ab'.repeat(32),
+        policy_content_hash: pending.policyHash,
+        aud: 'https://evil.example',
+        signature: 'aa'.repeat(64),
+      },
+    })
+    expect(forged.decision).toBe('BLOCK')
+    expect(forged.reason).toMatch(/approval audience/)
+    expect(forged.executed).toBe(false)
+
+    let calls = 0
+    const approved = await runAuthorityPath({
+      ...shared,
+      approval: signApproval(
+        {
+          intent_hash: pending.intentHash,
+          approver_id: env.principal.id,
+          approved_at: ISSUED,
+          decision: 'APPROVE',
+          agent_id: env.agent.id,
+          delegation_chain_hash: sha256([unsignedDelegation(env.root)]),
+          policy_content_hash: pending.policyHash,
+          matched_rule_id: pending.ruleId,
+          aud: AUDIENCE,
+        },
+        env.principal,
+      ),
+      execute: () => {
+        calls += 1
+        return { ok: true }
+      },
+    })
+    expect(approved.decision).toBe('ALLOW')
+    expect(approved.executed).toBe(true)
+    expect(calls).toBe(1)
+  })
+
+  it('fails closed when a root hook or approver hook returns a promise', async () => {
+    const env = base()
+    const intent = signIntent(
+      {
+        intent_id: 'int_async_root',
+        actor: env.agent.id,
+        delegation_chain: [env.root.delegation_id],
+        action: 'read',
+        target: 'resource/example',
+        parameters: {},
+        nonce: 'nonce-async-root',
+        issued_at: ISSUED,
+        expires_at: EXPIRES,
+        aud: AUDIENCE,
+      },
+      env.agent,
+    )
+    const denied = await runAuthorityPath({
+      chain: [env.root],
+      intent,
+      directory: env.directory,
+      policy: BASIC_AGENT_AUTHORITY,
+      policyUri: BASIC_AGENT_AUTHORITY_URI,
+      clock: new FixedClock(NOW),
+      ledger: new NonceLedger(),
+      pendingStore: new PendingAuthorizationStore(),
+      policyResolver: env.policyResolver,
+      signer: env.signer,
+      audience: AUDIENCE,
+      rootAuthority: { mayIssueRoot: async () => false },
+      revocationCheck: async () => 'active',
+    })
+    expect(denied.decision).toBe('BLOCK')
+    expect(denied.ruleId).toBe('root_not_authorized')
+
+    const allowed = await runAuthorityPath({
+      chain: [env.root],
+      intent: signIntent(
+        {
+          intent_id: 'int_async_ok',
+          actor: env.agent.id,
+          delegation_chain: [env.root.delegation_id],
+          action: 'read',
+          target: 'resource/example',
+          parameters: {},
+          nonce: 'nonce-async-ok',
+          issued_at: ISSUED,
+          expires_at: EXPIRES,
+          aud: AUDIENCE,
+        },
+        env.agent,
+      ),
+      directory: env.directory,
+      policy: BASIC_AGENT_AUTHORITY,
+      policyUri: BASIC_AGENT_AUTHORITY_URI,
+      clock: new FixedClock(NOW),
+      ledger: new NonceLedger(),
+      pendingStore: new PendingAuthorizationStore(),
+      policyResolver: env.policyResolver,
+      signer: env.signer,
+      audience: AUDIENCE,
+      rootAuthority: { mayIssueRoot: async () => true },
+      revocationCheck: async () => 'active',
+      execute: () => ({ ok: true }),
+    })
+    expect(allowed.decision).toBe('ALLOW')
+  })
+
+  it('fails closed when revocation returns a status other than active', async () => {
+    const env = base()
+    const blocked = await runAuthorityPath({
+      chain: [env.root],
+      intent: signIntent(
+        {
+          intent_id: 'int_rev_other',
+          actor: env.agent.id,
+          delegation_chain: [env.root.delegation_id],
+          action: 'read',
+          target: 'resource/example',
+          parameters: {},
+          nonce: 'nonce-rev-other',
+          issued_at: ISSUED,
+          expires_at: EXPIRES,
+          aud: AUDIENCE,
+        },
+        env.agent,
+      ),
+      directory: env.directory,
+      policy: BASIC_AGENT_AUTHORITY,
+      policyUri: BASIC_AGENT_AUTHORITY_URI,
+      clock: new FixedClock(NOW),
+      ledger: new NonceLedger(),
+      pendingStore: new PendingAuthorizationStore(),
+      policyResolver: env.policyResolver,
+      signer: env.signer,
+      audience: AUDIENCE,
+      rootAuthority: { mayIssueRoot: () => true },
+      revocationCheck: () => 'paused' as 'active',
+    })
+    expect(blocked.decision).toBe('BLOCK')
+    expect(blocked.ruleId).toBe('revoked')
+    expect(blocked.reason).toMatch(/unavailable/)
+  })
+
+  it('rejects an async isHuman hook that does not resolve to true', async () => {
+    const env = applyEnv()
+    const ledger = new NonceLedger()
+    const pendingStore = new PendingAuthorizationStore()
+    const shared = {
+      ...configured(env, 'nonce-async-human'),
+      ledger,
+      pendingStore,
+      approvalPolicy: { isHuman: async () => false },
+    }
+    const pending = await runAuthorityPath(shared)
+    expect(pending.decision).toBe('REQUIRE_HUMAN')
+    const resumed = await runAuthorityPath({
+      ...shared,
+      approval: signApproval(
+        {
+          intent_hash: pending.intentHash,
+          approver_id: env.principal.id,
+          approved_at: ISSUED,
+          decision: 'APPROVE',
+          agent_id: env.agent.id,
+          delegation_chain_hash: sha256([unsignedDelegation(env.root)]),
+          policy_content_hash: pending.policyHash,
+          matched_rule_id: pending.ruleId,
+          aud: AUDIENCE,
+        },
+        env.principal,
+      ),
+    })
+    expect(resumed.decision).toBe('BLOCK')
+    expect(resumed.reason).toMatch(/not a human/)
   })
 })

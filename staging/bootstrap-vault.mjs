@@ -29,7 +29,7 @@ const write = await fetch(new URL('/v1/secret/data/adap/rail', address), {
   method: 'POST',
   headers: { 'x-vault-token': root, 'content-type': 'application/json' },
   body: JSON.stringify({
-    data: { token: railToken, writeUrl: 'http://downstream:8080/write' },
+    data: { token: railToken, writeUrl: 'https://downstream:8080/write' },
   }),
 })
 if (!write.ok) {

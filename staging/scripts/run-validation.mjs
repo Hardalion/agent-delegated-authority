@@ -88,7 +88,7 @@ async function psql(sql, database = 'adap') {
 }
 
 async function downstreamSummary() {
-  const result = await compose(['exec', '-T', 'downstream', 'node', '-e', "fetch('http://127.0.0.1:8080/summary').then(r=>r.text()).then(t=>process.stdout.write(t))"])
+  const result = await compose(['exec', '-T', '-e', 'NODE_EXTRA_CA_CERTS=/secrets/tls/cert.pem', 'downstream', 'node', '-e', "fetch('https://127.0.0.1:8080/summary').then(r=>r.text()).then(t=>process.stdout.write(t))"])
   return JSON.parse(result.stdout)
 }
 
@@ -124,7 +124,7 @@ async function main() {
   }, null, 2))
 
   const tls = await run('docker', ['run', '--rm', '-v', `${tlsDir}:/certs`, 'alpine:3.20', 'sh', '-c',
-    'apk add --no-cache openssl >/dev/null && openssl req -x509 -newkey rsa:2048 -keyout /certs/key.pem -out /certs/cert.pem -days 2 -nodes -subj /CN=adap-staging -addext subjectAltName=DNS:gateway-a,DNS:gateway-b,DNS:localhost,IP:127.0.0.1'], { cwd: repoRoot })
+    'apk add --no-cache openssl >/dev/null && openssl req -x509 -newkey rsa:2048 -keyout /certs/key.pem -out /certs/cert.pem -days 2 -nodes -subj /CN=adap-staging -addext subjectAltName=DNS:gateway-a,DNS:gateway-b,DNS:downstream,DNS:localhost,IP:127.0.0.1'], { cwd: repoRoot })
   check('tls-material', tls.code === 0, { exit: tls.code })
   if (tls.code !== 0) throw new Error(tls.stderr.slice(0, 500))
   const ca = readFileSync(join(tlsDir, 'cert.pem'))
@@ -256,7 +256,7 @@ async function main() {
     decisions: [approvedA.json?.decision ?? null, approvedB.json?.decision ?? null],
   })
 
-  await compose(['exec', '-T', 'downstream', 'node', '-e', "fetch('http://127.0.0.1:8080/control/drop-next',{method:'POST'}).then(r=>process.stdout.write(String(r.status)))"])
+  await compose(['exec', '-T', '-e', 'NODE_EXTRA_CA_CERTS=/secrets/tls/cert.pem', 'downstream', 'node', '-e', "fetch('https://127.0.0.1:8080/control/drop-next',{method:'POST'}).then(r=>process.stdout.write(String(r.status)))"])
   const unknownNonce = 'nonce-unknown'
   const unknown = await authorize(8443, unknownNonce, 'staging-allow@1')
   check('outcome-unknown', unknown.json?.executionState === 'unknown' && unknown.json?.executed === true, {
@@ -282,10 +282,10 @@ async function main() {
   const rotateRes = await fetch('http://127.0.0.1:18200/v1/secret/data/adap/rail', {
     method: 'POST',
     headers: { 'x-vault-token': vaultRoot, 'content-type': 'application/json' },
-    body: JSON.stringify({ data: { token: rotated, writeUrl: 'http://downstream:8080/write' } }),
+    body: JSON.stringify({ data: { token: rotated, writeUrl: 'https://downstream:8080/write' } }),
   })
-  const oldProbe = await compose(['exec', '-T', '-e', `PROBE_TOKEN=${railToken}`, 'downstream', 'node', '-e', "fetch('http://127.0.0.1:8080/ledger?intentHash=missing',{headers:{authorization:'Bearer '+process.env.PROBE_TOKEN}}).then(r=>process.stdout.write(String(r.status)))"])
-  const newProbe = await compose(['exec', '-T', '-e', `PROBE_TOKEN=${rotated}`, 'downstream', 'node', '-e', "fetch('http://127.0.0.1:8080/ledger?intentHash=missing',{headers:{authorization:'Bearer '+process.env.PROBE_TOKEN}}).then(r=>process.stdout.write(String(r.status)))"])
+  const oldProbe = await compose(['exec', '-T', '-e', `PROBE_TOKEN=${railToken}`, '-e', 'NODE_EXTRA_CA_CERTS=/secrets/tls/cert.pem', 'downstream', 'node', '-e', "fetch('https://127.0.0.1:8080/ledger?intentHash=missing',{headers:{authorization:'Bearer '+process.env.PROBE_TOKEN}}).then(r=>process.stdout.write(String(r.status)))"])
+  const newProbe = await compose(['exec', '-T', '-e', `PROBE_TOKEN=${rotated}`, '-e', 'NODE_EXTRA_CA_CERTS=/secrets/tls/cert.pem', 'downstream', 'node', '-e', "fetch('https://127.0.0.1:8080/ledger?intentHash=missing',{headers:{authorization:'Bearer '+process.env.PROBE_TOKEN}}).then(r=>process.stdout.write(String(r.status)))"])
   check('credential-rotation', rotateRes.ok && oldProbe.stdout.trim() === '401' && newProbe.stdout.trim() === '200', {
     oldStatus: oldProbe.stdout.trim(),
     newStatus: newProbe.stdout.trim(),
@@ -294,7 +294,7 @@ async function main() {
   check('authorize-after-rotation', afterRotation.json?.executed === true, { decision: afterRotation.json?.decision ?? null })
 
   const agentHealth = await compose(['exec', '-T', 'agent', 'curl', '-m', '3', '--cacert', '/certs/cert.pem', '-sS', '-o', '/dev/null', '-w', '%{http_code}', 'https://gateway-a:8443/healthz'])
-  const agentDirect = await compose(['exec', '-T', 'agent', 'curl', '-m', '3', '-sS', 'http://downstream:8080/write'])
+  const agentDirect = await compose(['exec', '-T', 'agent', 'curl', '-m', '3', '-sS', 'https://downstream:8080/write'])
   const agentVault = await compose(['exec', '-T', 'agent', 'curl', '-m', '3', '-sS', 'http://vault:8200/v1/sys/health'])
   const agentUnauth = await compose(['exec', '-T', 'agent', 'curl', '-m', '3', '--cacert', '/certs/cert.pem', '-sS', '-o', '/dev/null', '-w', '%{http_code}', '-X', 'POST', 'https://gateway-a:8443/v1/authorize'])
   check('agent-reaches-gateway', agentHealth.stdout.trim() === '200', { status: agentHealth.stdout.trim() })

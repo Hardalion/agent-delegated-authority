@@ -27,6 +27,7 @@ import { createRootAuthority } from './root-authority.js'
 import { executeAuthorized } from './executor.js'
 import { createPolicySelector } from './policy-selection.js'
 import { STAGING_ALLOW_POLICY, STAGING_ALLOW_URI, STAGING_HUMAN_POLICY, STAGING_HUMAN_URI } from './staging-policies.js'
+import { parseReconcileIntentHash, requireHttpsDownstreamPrefix } from './reconcile-url.js'
 import { VaultCredentialBroker } from './vault-broker.js'
 
 const BodySchema = z
@@ -185,7 +186,7 @@ export async function startGateway(): Promise<void> {
     address: requiredEnv('VAULT_ADDR'),
     token: requiredEnv('VAULT_TOKEN'),
     secretPath: process.env.VAULT_SECRET_PATH ?? 'secret/data/adap/rail',
-    writeUrlPrefix: requiredEnv('ADAP_DOWNSTREAM_ALLOWLIST'),
+    writeUrlPrefix: requireHttpsDownstreamPrefix(requiredEnv('ADAP_DOWNSTREAM_ALLOWLIST')),
   })
   const events = new AlertingEventSink(
     new JsonSecurityEventSink(),
@@ -260,7 +261,14 @@ export async function startGateway(): Promise<void> {
         return
       }
       if (req.method === 'GET' && url.startsWith('/v1/reconcile/')) {
-        const intentHash = decodeURIComponent(url.slice('/v1/reconcile/'.length))
+        let intentHash: string
+        try {
+          intentHash = parseReconcileIntentHash(url)
+        } catch {
+          res.writeHead(400, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ error: { code: 'bad_request', message: 'malformed reconcile path' } }))
+          return
+        }
         try {
           const current = await executionLog.get(intentHash)
           if (!current) {

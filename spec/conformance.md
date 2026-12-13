@@ -32,6 +32,7 @@ Principal
 | Bind the receipt to each presented delegation by hash, to the intent hash, to the policy pin, the rule id, and the policy content hash, and to the reported execution | `packages/aap/src/verify-published-proof.ts`, `packages/audit-verify/src/authorization-receipt.test.ts` |
 | Check the Ed25519 signature only when the issuer public key is available | `packages/audit-verify/src/cli.ts`, `packages/audit-verify/src/authorization-receipt.test.ts` |
 | Not treat `executed: true` as proof that an external system performed the action | `spec/execution.md`, `THREAT_MODEL.md` |
+| When the executor was invoked and the outcome is unknown, record `ALLOW`, `failureMode: SYSTEM_ERROR`, `execution.outcome: unknown`, and `executed: false`, consume the nonce, and not execute that same intent again. A later reconcile reads the downstream ledger by intent hash and does not POST | `packages/aap/src/marek-followups.test.ts`, [execution.md](./execution.md), [outcome-unknown.md](../docs/operations/outcome-unknown.md) |
 | Reject known demo placeholder receipt signatures as evidence | `packages/audit-verify/src/emit-authorization-receipt.test.ts` |
 | Redact receipt `argsRedacted` deny-by-default unless allowlisted or explicitly unredacted | `packages/audit-verify/src/emit-authorization-receipt.test.ts` |
 | Label policy-only MCP helpers as not full ADAP; authority-enforcing MCP follows [mcp-binding.md](./mcp-binding.md) | `packages/policy-engine/src/integrations/mcp.test.ts`, `examples/conformance/mcp-vectors.json` |

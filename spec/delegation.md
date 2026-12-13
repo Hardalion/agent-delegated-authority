@@ -34,13 +34,13 @@ A constraint key `max_<field>` is a per-intent ceiling on `parameters.<field>`.
 
 `<field>` matches `^[A-Za-z][A-Za-z0-9_]*$`. The value is a canonical non-negative safe integer. The intent parameter must be present and must be less than or equal to the ceiling. Echoing the ceiling as its own parameter does not satisfy it: `{ quantity: 999, max_quantity: 5 }` is outside a grant of `max_quantity: 5`. A missing bounded parameter fails closed.
 
-`read` and `search` may omit `amount` when the only ceiling in question is `max_amount`. That exception does not apply to other actions or to other `max_<field>` keys.
+`read` and `search` may omit `amount` when the only ceiling in question is `max_amount`. That exception does not apply to other actions or to other `max_<field>` keys. The names are exact. An MCP action is `<server_id>.<tool_name>` and does not match, so a grant that sets an amount ceiling on that action requires `amount` on the intent.
 
 `max_amount` is a per-intent ceiling. It does not add up across intents.
 
 `cumulative_max_amount` is the running sum of `parameters.amount`. Any `cumulative_<field>` key is the running sum of `parameters.<field>` in the same units. A child may only lower it. When any delegation in the presented chain sets one, the runtime must pass a spend ledger or the path fails closed and does not execute. One intent cannot exceed the pool, and later intents cannot push the sum over it. A reused delegation id with a lower ceiling has its own pool, so the higher ceiling is not spent against the lower cap. Monetary pools require `currency` on the grant and the intent. A missing or different currency is `BLOCK`, and two currencies are not added together. `read` and `search` with no `amount` charge zero for the amount pool.
 
-`closed: true` rejects any parameter key that is not the field of a `max_<field>` ceiling, `currency`, or an exact-match constraint. `tool_definition_hash` is not a parameter. It is the MCP tool-definition pin in [mcp-binding.md](./mcp-binding.md). An authority-enforcing MCP call (`target` under `mcp/`) MUST set it. A non-MCP grant leaves it optional. A chain longer than 8 links is rejected before signature verification.
+`closed: true` rejects any parameter key that is not the field of a `max_<field>` ceiling, the field of a `cumulative_<field>` ceiling, `currency`, or an exact-match constraint. `tool_definition_hash` is not a parameter. It is the MCP tool-definition pin in [mcp-binding.md](./mcp-binding.md). An authority-enforcing MCP call (`target` under `mcp/`) MUST set it. A non-MCP grant leaves it optional. A chain longer than 8 links is rejected before signature verification.
 
 `aud` is required on every delegation, intent, and approval. A production runtime MUST set `audience` and MUST reject a missing or different `aud` (`AUDIENCE_MISMATCH`). The same default applies to root of authority, revocation, and human approver kind below. The only opt-out is `unsafeDevAllowUnconfiguredChecks: true`. That flag is dev-only. A receipt minted under it sets `extensions.checks_applied.unsafe_dev_unconfigured_checks` to true, and a verifier MUST NOT report that receipt as `verified`.
 
@@ -55,6 +55,7 @@ A child cannot:
 - raise a `max_<field>` ceiling, including `max_amount` and `max_quantity` (canonical safe-integer units; see [amounts-and-targets.md](amounts-and-targets.md))
 - pass on a capability marked `delegable: false`
 - drop a parent constraint, including by relying on inherited / prototype properties
+- declare a parameter a parent with `closed: true` does not declare
 
 Constraints are normalized to own-property data-only objects before narrowing and before terminal enforcement. Prototype-bearing constraint objects are rejected. Missing own constraints are not treated as unlimited authority.
 
@@ -88,7 +89,9 @@ A conforming runtime that supports revocation:
 3. Treats a revoked link as `BLOCK` with rule `revoked`.
 4. Fails closed when revocation status cannot be read.
 
-A production runtime MUST supply `revocationCheck`. A missing hook is `BLOCK` (`revocation check is required`). `revoked` and `unavailable` are `BLOCK`. `unsafeDevAllowUnconfiguredChecks: true` is the only way to run with expiry alone, and the receipt records that opt-out in `checks_applied`.
+Revoking a parent id blocks every later chain that still contains that id. A narrower child does not outlive the parent: the child cannot be presented as a root, and the parent id is checked with the rest of the chain. No separate revocation write to the child id is required. A disconnected runtime that cannot read the store returns a status other than `active` and blocks. It does not keep serving a cached allow. Revocation does not roll back a write that already committed. This draft does not define a push protocol. The next decision reads the shared store.
+
+A production runtime MUST supply `revocationCheck`. A missing hook is `BLOCK` (`revocation check is required`). Only the status `active` continues. `revoked`, `unavailable`, and any other value are `BLOCK`. `unsafeDevAllowUnconfiguredChecks: true` is the only way to run with expiry alone, and the receipt records that opt-out in `checks_applied`.
 
 ## Constraint scope
 
