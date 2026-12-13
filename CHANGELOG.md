@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.1 — 2026-12-13
+
 ### Fixed
 
 - A forged approval whose `aud` does not match the verifier no longer retires the pending nonce. The approval signature is still unchecked at that point, so the failure uses rule `approval`.
