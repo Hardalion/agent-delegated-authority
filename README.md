@@ -2,7 +2,15 @@
 
 **ADAP**
 
+[![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-d9d6cf)](./LICENSE)
+[![Public Draft v0.1](https://img.shields.io/badge/status-Public%20Draft%20v0.1-8ea0b5)](./spec/)
+[![Node 22+](https://img.shields.io/badge/node-%3E%3D22-3d9a6a)](./package.json)
+
 An open protocol for delegated authority between autonomous AI agents.
+
+![ADAP authority path: a principal delegates, the agent signs an intent, and the boundary returns ALLOW, REQUIRE_HUMAN, or BLOCK. A receipt records the decision.](./docs/authority-path.svg)
+
+A person delegates. The next agent can only narrow that grant. The boundary then allows the action, asks a person, or blocks it. The receipt records which one happened.
 
 Agents can reason probabilistically. Authority cannot.
 
@@ -196,54 +204,7 @@ Threat model: [THREAT_MODEL.md](./THREAT_MODEL.md). Reporting: [SECURITY.md](./S
 
 ## ADAP in 60 seconds
 
-```
-Human
-  │
-  │ delegates bounded authority
-  ▼
-Agent A
-  │
-  │ narrows authority
-  ▼
-Agent B
-  │
-  │ signs intent
-  ▼
-Policy
-  │
-  ├── ALLOW ───────────────► Execution
-  │
-  ├── REQUIRE_HUMAN ──────► Human
-  │
-  └── BLOCK
-          │
-          ▼
-       No execution
-
-             ↓
-
-     Authorization Receipt
-```
-
-The primitive is the combination: delegation, signed intent, deterministic policy, an authorization boundary, execution binding, and a portable receipt. Delegation, attenuation, and receipts are already discussed elsewhere. This draft does not claim to have invented them.
-
-```
-Principal
-  ↓
-Delegation
-  ↓
-Agent
-  ↓
-Intent
-  ↓
-Policy
-  ↓
-Authorization
-  ↓
-Execution
-  ↓
-Receipt
-```
+The figure at the top is the whole path: delegation, signed intent, a deterministic decision, and a receipt. Delegation, attenuation, and receipts are already discussed elsewhere. This draft does not claim to have invented them.
 
 ## Agent to agent
 
