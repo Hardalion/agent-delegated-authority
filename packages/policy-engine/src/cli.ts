@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { evaluateToolCall, loadPolicyFromFile, type PolicyDecision } from './engine.js'
+import { lintPolicy } from './lint.js'
 import { resolvePolicyRegistryEntry } from './registry/catalog.js'
 import { parsePolicyPin } from './registry/uri.js'
 import { CANONICAL_BASIC_AGENT_AUTHORITY } from './schema.js'
@@ -80,8 +82,10 @@ export async function runPolicyEval(input: PolicyEvalCliInput): Promise<PolicyDe
 
 function printUsage(): never {
   console.error(`Usage: adap-policy --tool <name> [options]
+       adap-policy lint <policy-file>
 
 Evaluate a policy against a tool call. The bundled example resolves locally.
+Use lint to flag BLOCK rules where != is false for a missing argument.
 
 Options:
   --policy <id>           Bundled policy id (default: basic-agent-authority)
@@ -101,7 +105,16 @@ Examples:
 
 async function main() {
   try {
-    const input = parsePolicyEvalArgs(process.argv.slice(2))
+    const args = process.argv.slice(2)
+    if (args[0] === 'lint') {
+      if (args.length !== 2 || !args[1] || args[1].startsWith('-')) printUsage()
+      const warnings = lintPolicy(loadPolicyFromFile(resolve(args[1])))
+      for (const warning of warnings) console.error(warning)
+      process.exitCode = warnings.length ? 1 : 0
+      return
+    }
+
+    const input = parsePolicyEvalArgs(args)
     const decision = await runPolicyEval(input)
 
     if (input.json) {
@@ -123,8 +136,10 @@ async function main() {
   }
 }
 
-const entryPath = process.argv[1] ? resolve(process.argv[1]) : ''
-const isDirectRun = entryPath === fileURLToPath(import.meta.url)
+// npm can invoke the CLI through a symlink while import.meta.url is resolved.
+const entryPath = process.argv[1]
+const isDirectRun =
+  entryPath && existsSync(entryPath) && realpathSync(entryPath) === fileURLToPath(import.meta.url)
 
 if (isDirectRun) {
   main().catch((error) => {

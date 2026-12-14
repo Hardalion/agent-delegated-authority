@@ -48,7 +48,8 @@ function scanNumber(input: string, start: number): { readonly value: number; rea
   return { value, next: i }
 }
 
-function tokenize(input: string): Token[] {
+/** Shared by the evaluator and the CLI linter. Internal to this package. */
+export function tokenize(input: string): Token[] {
   const tokens: Token[] = []
   let i = 0
 
