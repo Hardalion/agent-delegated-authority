@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { verifyAuthorizationReceipt, type AuthorizationReceiptV1 } from 'adap-receipt'
 import {
   createIdentity,
@@ -193,12 +193,19 @@ describe('gateway refusal before the downstream call (#65)', () => {
         throw new Error('no credential handle for authorized route at vault://internal/path')
       },
     })
-    const result = await run(env, 'nonce-route', 'resource/example', { broker: counted.broker, events })
+    const onExecutionState = vi.fn(async () => 'confirmed' as const)
+    const result = await run(env, 'nonce-route', 'resource/example', {
+      broker: counted.broker,
+      events,
+      onExecutionState,
+    })
     expect(result.decision).toBe('BLOCK')
     expect(result.ruleId).toBe('execution')
     expect(result.reason).toBe('credential broker rejected the route')
     expect(result.executed).toBe(false)
     expect(result.executionState).toBe('not_started')
+    expect(result.executionStatePersistence).toBe('not_attempted')
+    expect(onExecutionState).not.toHaveBeenCalled()
     expect(counted.calls()).toEqual({ resolves: 1, executes: 0 })
     expect(events.events.some((event) => event.type === 'credential.broker_failure')).toBe(true)
     expect(events.events.some((event) => event.type === 'execution.started')).toBe(false)
@@ -209,6 +216,31 @@ describe('gateway refusal before the downstream call (#65)', () => {
     expect(receipt.execution?.executed).toBe(false)
     expect(JSON.stringify(receipt)).not.toContain('vault://')
     expect(verifyAuthorizationReceipt(receipt, { publicKeySpki: env.signer.publicKey }).status).toBe('verified')
+  })
+
+  it('resolves the route and awaits the started write before executing', async () => {
+    const env = fixture('apply', 'resource/*')
+    const order: string[] = []
+    const { broker } = countingBroker({
+      async resolveHandle() {
+        order.push('resolve')
+        return 'hdl_test'
+      },
+      async execute(_handle, request) {
+        order.push('execute')
+        return { status: 'completed', correlationId: request.correlationId, body: {} }
+      },
+    })
+    const result = await run(env, 'nonce-order', 'resource/example', {
+      broker,
+      onExecutionState: async (state) => {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        order.push(state)
+        return 'confirmed'
+      },
+    })
+    expect(result.executed).toBe(true)
+    expect(order).toEqual(['resolve', 'started', 'execute', 'completed'])
   })
 
   it('records a failed execution-state write before the call as BLOCK, not_dispatched', async () => {
