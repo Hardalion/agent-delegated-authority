@@ -1,0 +1,51 @@
+{
+  "name": "adap-mcp-proxy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Out-of-process MCP proxy that enforces ADAP authority through executeAuthorized",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/Hardalion/agent-delegated-authority",
+  "bugs": {
+    "url": "https://github.com/Hardalion/agent-delegated-authority/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "LICENSE", "README.md"],
+  "scripts": {
+    "prebuild": "pnpm --dir ../.. --filter adap-core --filter adap-gateway build",
+    "build": "tsc",
+    "pretypecheck": "pnpm --dir ../.. --filter adap-core --filter adap-gateway build",
+    "typecheck": "tsc --noEmit",
+    "pretest": "pnpm --dir ../.. --filter adap-core --filter adap-gateway build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "adap-core": "workspace:*",
+    "adap-gateway": "workspace:*",
+    "adap-policy": "workspace:*",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Hardalion/agent-delegated-authority.git",
+    "directory": "packages/adap-mcp-proxy"
+  }
+}
