@@ -11,6 +11,9 @@ permissions:
 
 jobs:
   publish:
+    # Trusted publishing is bound to the canonical repository's OIDC identity.
+    # Fork pushes to main must not try to stage packages (they always fail).
+    if: github.repository == 'Hardalion/agent-delegated-authority'
     runs-on: ubuntu-latest
     permissions:
       contents: read
