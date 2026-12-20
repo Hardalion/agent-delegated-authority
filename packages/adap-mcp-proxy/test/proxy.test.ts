@@ -40,6 +40,7 @@ import {
   toMcpToolDefinition,
   tryHashUpstreamTool,
   type McpProxy,
+  type ProxyAuthorityConfig,
   type RefusalRecord,
   type UpstreamCallResult,
   type UpstreamConnection,
@@ -477,6 +478,49 @@ describe('mapping boot validation (T14)', () => {
     expect(() =>
       MappingResolver.fromJson(makeMappingJson({ expectedActor: AGENT_ID }).replace('"version":1', '"version":2'), resolver)
     ).toThrow(/invalid mapping/)
+  })
+})
+
+describe('proxy boot checks', () => {
+  function bootMapping(): MappingResolver {
+    const policyResolver = makePolicyResolver()
+    return MappingResolver.fromJson(makeMappingJson(), { policyResolver })
+  }
+
+  function bootAuthority(
+    overrides: Partial<ProxyAuthorityConfig> = {}
+  ): ProxyAuthorityConfig {
+    return {
+      directory: new MemoryAuthorityDirectory([]),
+      policyResolver: makePolicyResolver(),
+      ledger: new NonceLedger(),
+      signer: createIdentity('reference-mcp-proxy'),
+      rootAuthority: { mayIssueRoot: () => true },
+      revocationCheck: () => 'active',
+      ...overrides,
+    }
+  }
+
+  it('refuses to start without rootAuthority', () => {
+    const { rootAuthority: _omitted, ...authority } = bootAuthority()
+    expect(() =>
+      createMcpProxy({
+        mapping: bootMapping(),
+        authority: authority as ProxyAuthorityConfig,
+        upstream: new FakeUpstream(),
+      })
+    ).toThrow(/rootAuthority is required/)
+  })
+
+  it('refuses to start without revocationCheck', () => {
+    const { revocationCheck: _omitted, ...authority } = bootAuthority()
+    expect(() =>
+      createMcpProxy({
+        mapping: bootMapping(),
+        authority: authority as ProxyAuthorityConfig,
+        upstream: new FakeUpstream(),
+      })
+    ).toThrow(/revocationCheck is required/)
   })
 })
 

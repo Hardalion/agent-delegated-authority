@@ -40,8 +40,8 @@ export interface ProxyAuthorityConfig {
   readonly ledger: NonceStore
   readonly pendingStore?: PendingStore
   readonly signer: Identity
-  readonly rootAuthority?: RunAuthorityPathInput['rootAuthority']
-  readonly revocationCheck?: RunAuthorityPathInput['revocationCheck']
+  readonly rootAuthority: NonNullable<RunAuthorityPathInput['rootAuthority']>
+  readonly revocationCheck: NonNullable<RunAuthorityPathInput['revocationCheck']>
   readonly approvalPolicy?: RunAuthorityPathInput['approvalPolicy']
   readonly clock?: Clock
   readonly events?: SecurityEventSink
@@ -158,8 +158,8 @@ export function createMcpProxy(options: CreateMcpProxyOptions): McpProxy {
       ...(authority.pendingStore ? { pendingStore: authority.pendingStore } : {}),
       signer: authority.signer,
       audience: mapping.audience,
-      ...(authority.rootAuthority ? { rootAuthority: authority.rootAuthority } : {}),
-      ...(authority.revocationCheck ? { revocationCheck: authority.revocationCheck } : {}),
+      rootAuthority: authority.rootAuthority,
+      revocationCheck: authority.revocationCheck,
       ...(authority.approvalPolicy ? { approvalPolicy: authority.approvalPolicy } : {}),
       ...(authority.clock ? { clock: authority.clock } : {}),
       ...(authority.events ? { events: authority.events } : {}),
