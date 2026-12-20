@@ -25,6 +25,7 @@ export type RefusalReason =
   | 'actor_mismatch'
   | 'parameters_mismatch'
   | 'chain_length_mismatch'
+  | 'chain_mismatch'
   | 'grant_not_closed'
   | 'policy_unavailable'
 
@@ -142,6 +143,9 @@ export function checkContext(input: {
   }
   if (intent.delegation_chain.length !== chain.length) {
     return refuse('chain_length_mismatch', 'intent delegation_chain length does not match the chain')
+  }
+  if (intent.delegation_chain.some((id, index) => id !== chain[index]?.delegation_id)) {
+    return refuse('chain_mismatch', 'intent delegation_chain does not match the presented delegations')
   }
   if (route.closed) {
     const terminal = chain[chain.length - 1]

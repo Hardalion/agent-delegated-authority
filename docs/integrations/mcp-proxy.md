@@ -1,6 +1,6 @@
 # ADAP MCP proxy — requirements, architecture, and design
 
-**Status:** Design accepted. §13 records the maintainer decisions of 13 December 2026. Milestone 2 (skeleton and core path) lands with this document in `packages/adap-mcp-proxy`.
+**Status:** Milestone 2 skeleton for review, landed with this document in `packages/adap-mcp-proxy`. The 13 December 2026 maintainer note on #70 fixed `executeAuthorized`, the three host-signed `_meta` keys, and that the proxy does not sign. §13 records the remaining decisions this skeleton implements.
 **Target package:** `packages/adap-mcp-proxy`.
 **Protocol basis:** [`spec/mcp-binding.md`](../../spec/mcp-binding.md), [`spec/execution.md`](../../spec/execution.md), [`spec/human-approval.md`](../../spec/human-approval.md).
 
@@ -286,8 +286,9 @@ Proxy checks, in this order, all **before** the authority path:
    proxy; the authority path still checks the signed actor.
 3. Canonical equality of `intent.parameters` and `arguments` (RFC 8785 encoding of both, compared as
    bytes). Extra or missing keys both fail; `1` vs `1.0` is decided by the encoder, not by the proxy.
-4. `intent.delegation_chain.length === chain.length` (the authority path re-checks, but we reject
-   early with a clear reason).
+4. `intent.delegation_chain` matches the presented chain: same length, and each id equals the
+   corresponding `delegation_id` (the authority path re-checks, but we reject early with a clear
+   reason).
 5. If the mapping sets `closed: true`, the terminal grant (the last delegation in the chain) must
    itself set `constraints.closed === true`; otherwise the call is refused. Grants that omit the
    field stay open, and the proxy keeps no second parameter allowlist.
@@ -361,8 +362,9 @@ Rules:
 - **`expected_actor` is a single-agent limit** for this stdio proxy. The authority path still
   checks the signed actor against the delegation chain.
 - **Transport credentials:** `env_from` names are resolved from the proxy's own environment and
-  injected into the upstream child. Neither the value nor the child's full URL is ever written to a
-  receipt, result, event or log.
+  injected into the upstream child. The child also receives a spawn baseline (`PATH` and the other
+  names required to start a process). Other proxy secrets stay in the proxy. Neither a credential
+  value nor the child's full URL is ever written to a receipt, result, event or log.
 
 Optional boot validation: for each configured tool, connect, `tools/list`, and record the pin. If the
 upstream is unreachable at boot, the proxy still starts but marks that tool unavailable (fail closed
@@ -561,16 +563,16 @@ packages/adap-mcp-proxy/
 
 ---
 
-## 13. Decisions (13 December 2026)
+## 13. Decisions
 
-The maintainer answered the six open questions. These decisions are implemented by M1 and M2.
+The 13 December 2026 maintainer note on #70 fixed three points: the authority decision stays on `executeAuthorized`, the host signs `adap/intent`, `adap/delegation` and `adap/approval`, and the proxy does not sign. The remaining items below are the decisions this Milestone 2 skeleton implements. They stay open for maintainer confirmation in this review.
 
-1. **`_meta` key namespace.** Three keys: `adap/intent`, `adap/delegation`, `adap/approval`.
+1. **`_meta` key namespace.** Recorded on 13 December 2026. Three keys: `adap/intent`, `adap/delegation`, `adap/approval`.
    Approval is absent on the first call, so it stays its own key. Each carries a signed JSON object
    as produced by the host; do not wrap them in one base64url blob. The model arguments never carry
    these keys. The return path keeps the single `_meta.adap` summary; it is a report, not authority
    input.
-2. **Where the intent is signed.** The host signs after the model proposes `arguments`. The proxy
+2. **Where the intent is signed.** Recorded on 13 December 2026. The host signs after the model proposes `arguments`. The proxy
    checks that `arguments` and `intent.parameters` are the same canonical JSON, then calls
    `executeAuthorized`. The proxy does not sign and does not call a signing service.
 3. **Tool-definition pinning across `tools/list_changed`.** A changed or missing tool definition is

@@ -16,8 +16,11 @@ Out-of-process MCP proxy that enforces ADAP authority for tool calls. It is buil
 - A call that fails a pre-path check is `REFUSE` (no receipt, no upstream call). Every call
   that reaches the authority path returns its decision and receipt. `ALLOW` invokes the
   upstream tool once; `REQUIRE_HUMAN`, `BLOCK`, and any error invoke nothing.
-- Upstream credentials stay in the proxy. `env_from` copies named variables into the upstream
-  child process; values never appear in a result, receipt, or log.
+- Upstream credentials stay in the proxy. The child process receives a spawn baseline
+  (`PATH` and the other names required to start a process) plus the variables named in
+  `env_from`. Other proxy secrets stay in the proxy. Values never appear in a result,
+  receipt, or log.
+- Startup requires `rootAuthority` and `revocationCheck`. A missing check fails closed.
 
 ## Usage
 

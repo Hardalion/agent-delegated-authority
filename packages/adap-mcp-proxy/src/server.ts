@@ -76,6 +76,12 @@ export interface McpProxy {
 
 export function createMcpProxy(options: CreateMcpProxyOptions): McpProxy {
   const { mapping, authority } = options
+  if (!authority.rootAuthority) {
+    throw new Error('rootAuthority is required')
+  }
+  if (!authority.revocationCheck) {
+    throw new Error('revocationCheck is required')
+  }
   const upstream =
     options.upstream ?? createStdioUpstream(mapping.transport, { env: options.upstreamEnv })
   const broker =

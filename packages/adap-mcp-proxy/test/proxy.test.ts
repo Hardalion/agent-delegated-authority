@@ -716,6 +716,22 @@ describe('REFUSE before the authority path (T7, T9, mapping constraints)', () =>
     }
   })
 
+  it('refuses a presented chain whose ids do not match the signed intent', async () => {
+    const h = await createHarness()
+    try {
+      const chain = makePayChain(h)
+      const intent = makePayIntent(h, chain)
+      const otherChain = makePayChain(h, { delegationId: 'del_treasury_other' })
+      const result = await callPay(h, { intent, chain: otherChain })
+      expect(metaOf(result)).toMatchObject({ refused: true, reason: 'chain_mismatch' })
+      expect(metaOf(result).receipt).toBeUndefined()
+      expect(h.fake.calls).toHaveLength(0)
+      expect(h.events.events).toHaveLength(0)
+    } finally {
+      await h.close()
+    }
+  })
+
   it('mapping closed:true refuses a grant that does not set closed:true', async () => {
     const h = await createHarness({ payClosed: true })
     try {
@@ -977,10 +993,17 @@ describe('T16: credential isolation and stdio upstream', () => {
   it('injects env_from variables and fails closed when a named variable is missing', () => {
     const env = buildChildEnv(
       { kind: 'stdio', command: 'node', env_from: ['TREASURY_API_TOKEN'] },
-      { PATH: '/bin', TREASURY_API_TOKEN: 'rail-secret-token-xyz' }
+      {
+        PATH: '/bin',
+        TREASURY_API_TOKEN: 'rail-secret-token-xyz',
+        VAULT_TOKEN: 'proxy-vault-token-must-not-leak',
+        ADAP_PG_URL: 'postgresql://adap:secret@127.0.0.1:5432/adap',
+      }
     )
     expect(env.TREASURY_API_TOKEN).toBe('rail-secret-token-xyz')
     expect(env.PATH).toBe('/bin')
+    expect(env.VAULT_TOKEN).toBeUndefined()
+    expect(env.ADAP_PG_URL).toBeUndefined()
     expect(() =>
       buildChildEnv({ kind: 'stdio', command: 'node', env_from: ['TREASURY_API_TOKEN'] }, { PATH: '/bin' })
     ).toThrow(/missing environment variable TREASURY_API_TOKEN/)
@@ -997,12 +1020,13 @@ describe('T16: credential isolation and stdio upstream', () => {
         kind: 'stdio',
         command: process.execPath,
         args: [fixture],
-        env_from: ['TREASURY_API_TOKEN'],
+        env_from: ['TREASURY_API_TOKEN', 'UPSTREAM_CALL_LOG'],
       },
       upstreamEnv: {
         ...process.env,
         TREASURY_API_TOKEN: token,
         UPSTREAM_CALL_LOG: logPath,
+        VAULT_TOKEN: 'proxy-vault-token-must-not-leak',
       },
     })
     try {
@@ -1025,10 +1049,12 @@ describe('T16: credential isolation and stdio upstream', () => {
         name?: string
         arguments?: Record<string, unknown>
         tokenInjected?: boolean
+        vaultTokenPresent?: boolean
       }
       expect(entry.name).toBe('pay')
       expect(entry.arguments).toEqual({ amount: 40 })
       expect(entry.tokenInjected).toBe(true)
+      expect(entry.vaultTokenPresent).toBe(false)
 
       expect(JSON.stringify(result)).not.toContain(token)
       expect(JSON.stringify(h.events.events)).not.toContain(token)

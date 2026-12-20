@@ -34,19 +34,67 @@ const TIMEOUT = Symbol('upstream_timeout')
 const DEFAULT_TIMEOUT_MS = 10_000
 
 /**
- * Build the upstream child's environment. `env_from` names variables to copy from the
- * proxy's own environment; a missing value fails closed. Never log the returned values.
+ * Names the MCP SDK itself treats as safe to inherit when spawning a stdio child.
+ * Windows also needs PATHEXT, COMSPEC and WINDIR so `command` can be resolved.
+ * Proxy secrets stay out of this list and reach the child only through `env_from`.
+ */
+const CHILD_ENV_BASELINE =
+  process.platform === 'win32'
+    ? [
+        'APPDATA',
+        'COMSPEC',
+        'HOMEDRIVE',
+        'HOMEPATH',
+        'LOCALAPPDATA',
+        'PATH',
+        'PATHEXT',
+        'PROCESSOR_ARCHITECTURE',
+        'PROGRAMFILES',
+        'SYSTEMDRIVE',
+        'SYSTEMROOT',
+        'TEMP',
+        'TMP',
+        'USERNAME',
+        'USERPROFILE',
+        'WINDIR',
+      ]
+    : ['HOME', 'LANG', 'LOGNAME', 'PATH', 'SHELL', 'TERM', 'TMPDIR', 'USER']
+
+function readEnv(source: NodeJS.ProcessEnv, name: string): string | undefined {
+  const direct = source[name]
+  if (typeof direct === 'string') return direct
+  if (process.platform !== 'win32') return undefined
+  const found = Object.keys(source).find((key) => key.toLowerCase() === name.toLowerCase())
+  if (!found) return undefined
+  const value = source[found]
+  return typeof value === 'string' ? value : undefined
+}
+
+function copyIfSafe(env: Record<string, string>, name: string, value: string | undefined): void {
+  if (typeof value !== 'string' || value.length === 0) return
+  // Inherited function bodies are a known spawn risk; the MCP SDK skips them too.
+  if (value.startsWith('()')) return
+  env[name] = value
+}
+
+/**
+ * Build the upstream child's environment.
+ *
+ * The child receives a spawn baseline (`PATH` and the other names required to start a
+ * process) plus the variables named in `env_from`. Every other variable in the proxy
+ * process, including vault tokens and database URLs, stays in the proxy. A missing
+ * `env_from` value fails closed. Never log the returned values.
  */
 export function buildChildEnv(
   transport: McpStdioTransport,
   source: NodeJS.ProcessEnv = process.env
 ): Record<string, string> {
   const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(source)) {
-    if (typeof value === 'string') env[key] = value
+  for (const name of CHILD_ENV_BASELINE) {
+    copyIfSafe(env, name, readEnv(source, name))
   }
   for (const name of transport.env_from ?? []) {
-    const value = source[name]
+    const value = readEnv(source, name)
     if (typeof value !== 'string' || value.length === 0) {
       throw new Error(`missing environment variable ${name} required by upstream transport`)
     }

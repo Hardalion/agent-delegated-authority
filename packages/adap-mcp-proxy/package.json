@@ -35,11 +35,11 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "adap-core": "workspace:*",
     "adap-gateway": "workspace:*",
-    "adap-policy": "workspace:*",
     "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "adap-policy": "workspace:*",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12"
   },

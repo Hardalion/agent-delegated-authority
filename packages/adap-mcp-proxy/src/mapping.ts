@@ -103,6 +103,7 @@ export function parseMappingJson(text: string): unknown {
     while (index < text.length) {
       const ch = text[index]
       if (ch === '\\') {
+        if (index + 1 >= text.length) fail('unterminated string')
         index += 2
         continue
       }

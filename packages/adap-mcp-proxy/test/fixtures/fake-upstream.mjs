@@ -48,6 +48,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         tokenInjected:
           typeof process.env.TREASURY_API_TOKEN === 'string' &&
           process.env.TREASURY_API_TOKEN.length > 0,
+        vaultTokenPresent:
+          typeof process.env.VAULT_TOKEN === 'string' && process.env.VAULT_TOKEN.length > 0,
       }) + '\n'
     )
   }
