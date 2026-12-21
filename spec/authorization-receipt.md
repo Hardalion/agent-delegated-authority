@@ -210,12 +210,19 @@ Compatibility: objects whose keys are not integer-index strings canonicalize to 
 |-------|---------------|------------|
 | Gate `BLOCK` | Yes | `false` |
 | Gate `REQUIRE_HUMAN` (pause) | Yes | `false` |
-| Gate `DEFER` | Yes | `false` |
-| Gate `ALLOW`, then execution | Yes | `true` after execution |
-| Human approve, then execution | Yes. A new receipt with `human.status` approved | `true` |
-| `SIMULATE` | Yes | `false` |
+| Gate `ALLOW`, and the runtime reports execution | Yes, after the executor returns | `true` |
+| Human approval followed by `ALLOW` and reported execution | Yes, a new receipt with `human.status: approved` | `true` |
+| Gate `ALLOW`, executor invoked, outcome unknown | Yes, with `execution.outcome: unknown` | `false` |
 
-Conforming runtimes do not perform a consequential side effect unless the governing receipt is `ALLOW` with `executed: true`.
+Before calling the executor for a consequential action, the runtime MUST have an
+`ALLOW` decision for the verified intent and satisfy the requirements in
+[execution.md](./execution.md). The runtime MUST emit a signed receipt recording
+the decision and the reported execution outcome. For an `ALLOW` attempt, the
+runtime sets `executed` from what it reports about the attempt.
+
+`DEFER` and `SIMULATE` remain valid recorded verbs for previously issued receipts
+as described in §5. Current policy evaluation emits only the actions in
+[policy-decision.md](./policy-decision.md).
 
 ---
 
@@ -289,7 +296,7 @@ A conforming emitter:
 1. Uses this schema with `kind: adap.receipt` and `v: 1`
 2. Binds the intent, the policy pin and `ruleId`, the decision, and human approval when a person was required
 3. Signs under a stated profile. The reference profile is §5. Demo placeholders are not conforming production signatures
-4. Does not execute a consequential tool when the governing receipt is `BLOCK` or an unresolved `REQUIRE_HUMAN` / `DEFER`
+4. Calls the executor for a consequential action only on `ALLOW` and emits the receipt as described in §6
 
 A conforming verifier returns `{ valid, structureOk, contentHashOk, signatureChecked, demoSignature, errors[] }` without network calls. `verifyAuthorizationReceipt` checks structure and the content hash and rejects the known demo placeholder. The Ed25519 signature is checked when the issuer public key is supplied. The `adap-receipt` CLI checks the signature only when `--public-key` is set. A check without that key has not completed §5 step 3.
 
