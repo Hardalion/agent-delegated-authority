@@ -186,6 +186,49 @@ describe('review bounds: lifetime, skew, cumulative spend', () => {
     expect(spendLedger.spent(root.delegation_id)).toBe(500)
   })
 
+  it('records both concurrent requests against the same cumulative spend pool', async () => {
+    const ceiling = 500
+    const { agent, signer, directory, root, policyResolver } = world({
+      cumulative_max_amount: ceiling,
+      currency: 'EUR',
+    })
+    const ledger = new NonceLedger()
+    const spendLedger = new MemorySpendLedger()
+    const pendingStore = new PendingAuthorizationStore()
+    const run = (nonce: string, amount: number) =>
+      runAuthorityPath({
+        unsafeDevAllowUnconfiguredChecks: true,
+        chain: [root],
+        intent: intentFor(agent, root.delegation_id, nonce, amount, ISSUED, EXPIRES, { currency: 'EUR' }),
+        directory,
+        policy: ALLOW_APPLY,
+        policyUri: ALLOW_URI,
+        clock: new FixedClock(NOW),
+        ledger,
+        spendLedger,
+        pendingStore,
+        policyResolver,
+        signer,
+        execute: () => ({ ok: true }),
+      })
+
+    const results = await Promise.all([run('concurrent-first', 300), run('concurrent-second', 200)])
+
+    expect(results).toMatchObject([
+      { decision: 'ALLOW', executed: true },
+      { decision: 'ALLOW', executed: true },
+    ])
+    expect(spendLedger.spent(root.delegation_id)).toBe(ceiling)
+
+    const overBudget = await run('after-budget-is-used', 1)
+    expect(overBudget).toMatchObject({
+      decision: 'BLOCK',
+      executed: false,
+      reason: expect.stringMatching(/cumulative/),
+    })
+    expect(spendLedger.spent(root.delegation_id)).toBe(ceiling)
+  })
+
   it('fails closed when cumulative_max_amount is set and no ledger is passed', async () => {
     const { agent, signer, directory, root, policyResolver } = world({
       max_amount: 800,
