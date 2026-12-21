@@ -1,14 +1,14 @@
 {
   "name": "adap-policy",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": false,
   "type": "module",
   "sideEffects": false,
   "description": "Reference policy evaluator for the Agent Delegated Authority Protocol (Apache 2.0)",
   "license": "Apache-2.0",
-  "homepage": "https://github.com/hardalion/agent-delegated-authority",
+  "homepage": "https://github.com/Hardalion/agent-delegated-authority",
   "bugs": {
-    "url": "https://github.com/hardalion/agent-delegated-authority/issues"
+    "url": "https://github.com/Hardalion/agent-delegated-authority/issues"
   },
   "bin": {
     "adap-policy": "./dist/cli.js"
@@ -57,7 +57,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/hardalion/agent-delegated-authority.git",
+    "url": "https://github.com/Hardalion/agent-delegated-authority.git",
     "directory": "packages/policy-engine"
   },
   "publishConfig": {

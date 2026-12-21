@@ -2,7 +2,7 @@
 
 Reference-gateway behavior in this repository. It is not a protocol requirement that every runtime use these field names.
 
-`executionState: unknown` means the downstream call did not yield a completed or failed HTTP result, or the executor threw after dispatch had begun. The authority path records `decision: ALLOW`, `failureMode: SYSTEM_ERROR`, `execution.outcome: unknown`, and `executed: false`, and consumes the nonce. `executed: false` here means the runtime cannot claim a completed result. It does not mean the external write was proven absent. `not_dispatched` is reserved for a halt before `execute` is called. Reconciliation is a later read of the downstream ledger. It does not POST.
+`executionState: unknown` means the downstream call did not yield a completed or failed HTTP result, or the executor threw after dispatch had begun. The authority path records `decision: ALLOW`, `failureMode: SYSTEM_ERROR`, `execution.outcome: unknown`, and `executed: false`, and consumes the nonce. `executed: false` here means the runtime cannot claim a completed result. It does not mean the external write was proven absent. `not_dispatched` is for a halt before `execute` is called, and for a gateway refusal before the downstream call: a non-canonical action or target, a failed execution-state write before the call, or a broker that rejects the route. Those are `BLOCK`, rule `execution`, with the nonce consumed. The reference gateway resolves the route before it records `started`, so a broker rejection leaves no `started` row. There is no downstream write to reconcile. Reconciliation is a later read of the downstream ledger. It does not POST.
 
 # OUTCOME-UNKNOWN-RECONCILIATION
 

@@ -127,6 +127,7 @@ export {
   type DirectoryInput,
 } from './validate.js'
 export {
+  ExecutionNotDispatchedError,
   ExecutionOutcomeUnknownError,
   runAuthorityPath,
   verifyProtocolReceipt,

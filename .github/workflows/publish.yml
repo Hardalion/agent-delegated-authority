@@ -2,10 +2,9 @@ name: Publish packages
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
 
-# Provenance needs the workflow's OIDC token. The job does not write to the repository.
+# Provenance uses the workflow OIDC token. No static npm token is read.
 permissions:
   contents: read
   id-token: write
@@ -13,18 +12,27 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
           cache: pnpm
+
+      - name: Require the trusted-publishing npm client
+        run: |
+          npm install -g npm@11.21.3
+          node -e "const [maj,min]=require('child_process').execSync('npm -v',{encoding:'utf8'}).trim().split('.').map(Number); if (maj<11||(maj===11&&min<15)) { console.error('npm stage needs 11.15.0 or newer'); process.exit(1) }"
+          npm -v
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -32,21 +40,47 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Publish in dependency order
+      - name: Stage in dependency order
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
         run: |
-          publish_if_missing() {
+          if [ -n "${NPM_CONFIG_USERCONFIG:-}" ] && [ -f "$NPM_CONFIG_USERCONFIG" ]; then
+            grep -v '_authToken=' "$NPM_CONFIG_USERCONFIG" > "${NPM_CONFIG_USERCONFIG}.clean"
+            mv "${NPM_CONFIG_USERCONFIG}.clean" "$NPM_CONFIG_USERCONFIG"
+          fi
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          stage_if_missing() {
             name="$1"
             version="$(node -p "require('./packages/$2/package.json').version")"
             if npm view "${name}@${version}" version >/dev/null 2>&1; then
               echo "skip ${name}@${version}"
+              return
+            fi
+            dest="$(mktemp -d)"
+            pnpm --filter "$name" pack --pack-destination "$dest"
+            tarball="${dest}/${name}-${version}.tgz"
+            if [ ! -f "$tarball" ]; then
+              echo "missing tarball ${tarball}"
+              exit 1
+            fi
+            log="$(mktemp)"
+            if npm stage publish "$tarball" --access public --provenance >"$log" 2>&1; then
+              cat "$log"
+              echo "staged ${name}@${version}"
             else
-              pnpm --filter "$name" publish --access public --provenance --no-git-checks
+              cat "$log"
+            # npm view stays empty until a person approves the staged version.
+            # Staging it again is a 409 from the registry, or a transparency-log
+            # duplicate once that version already has a provenance entry.
+            if grep -Eq 'previously (staged|published) version|equivalent entry already exists' "$log"; then
+              echo "skip ${name}@${version} (version already in the registry)"
+              else
+                exit 1
+              fi
             fi
           }
-          publish_if_missing adap-receipt audit-verify
-          publish_if_missing adap-policy policy-engine
-          publish_if_missing adap-core aap
-          publish_if_missing adap-store-postgres adap-store-postgres
-          publish_if_missing adap-gateway adap-gateway
+          stage_if_missing adap-receipt audit-verify
+          stage_if_missing adap-policy policy-engine
+          stage_if_missing adap-core aap
+          stage_if_missing adap-store-postgres adap-store-postgres
+          stage_if_missing adap-gateway adap-gateway
