@@ -106,13 +106,18 @@ describe('receipt verifiers fail closed (never throw) on non-canonical content',
     expect(result.valid).toBe(false)
   })
 
-  it('still verifies a well-formed signed receipt (regression)', () => {
+  it('verifies a signed receipt with its issuer key and throws for a malformed public key', () => {
     const unsigned = buildUnsignedAuthorizationReceipt(sampleBody())
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
     const signature = sign(null, Buffer.from(canonicalReceiptJson(unsigned)), privateKey).toString('hex')
     const spki = publicKey.export({ type: 'spki', format: 'der' }).toString('base64url')
-    const result = verifyAuthorizationReceipt({ ...unsigned, signature }, { publicKeySpki: spki })
+    const receipt = { ...unsigned, signature }
+    const result = verifyAuthorizationReceipt(receipt, { publicKeySpki: spki })
     expect(result.valid).toBe(true)
     expect(result.status).toBe('verified')
+
+    const malformedSpki = Buffer.from('not a DER key').toString('base64url')
+    expect(() => verifyReceiptSignature(receipt, malformedSpki)).toThrow()
+    expect(() => verifyAuthorizationReceipt(receipt, { publicKeySpki: malformedSpki })).toThrow()
   })
 })
